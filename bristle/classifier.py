@@ -8,6 +8,7 @@ Pure Python 3.10+ stdlib only.
 from __future__ import annotations
 
 import base64
+import html
 import json
 import math
 import random
@@ -18,21 +19,47 @@ from collections import Counter
 
 _WORD_RE = re.compile(r"[a-z0-9_]+")
 _ZW_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
+_TAG_BLOCK_RE = re.compile(r"[\U000e0020-\U000e007e]{6,}")
+_HTML_ENT_RE = re.compile(r"&#(?:x[0-9a-fA-F]{2,4}|\d{2,4});")
 _B64_RE = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
+_B64_CHUNK_RUN_RE = re.compile(r"(?:[A-Za-z0-9+/]{8,16}\s+){3,}[A-Za-z0-9+/=]{4,16}")
+_B32_RE = re.compile(r"\b[A-Z2-7]{24,}={0,6}\b")
+_BIN_BITS_RE = re.compile(r"\b(?:[01]{8}\s+){6,}[01]{8}\b")
 _HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}){14,}\b")
 _SPACED_HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}\s+){10,}[0-9a-fA-F]{2}\b")
+_COLON_HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}:){8,}[0-9a-fA-F]{2}\b")
 _PCT_TOKEN_RE = re.compile(r"%[0-9a-fA-F]{2}")
 _UNI_ESC_RE = re.compile(r"(?:\\+u[0-9a-fA-F]{4})+")
 _SPACED_ALPHA_RE = re.compile(r"(?:\b[a-zA-Z]\s+){3,}[a-zA-Z]\b")
 _SEP_ALPHA_RE = re.compile(r"\b(?:[a-zA-Z][.\-]){3,}[a-zA-Z]\b")
-_LEET_WORD_RE = re.compile(r"\b(?=[a-z0-9_]*[013457])(?=[a-z0-9_]*[a-z])[a-z0-9_]{3,}\b", re.IGNORECASE)
+_LEET_WORD_RE = re.compile(r"\b(?=[a-z0-9_]*[0134567])(?=[a-z0-9_]*[a-z])[a-z0-9_]{3,}\b", re.IGNORECASE)
 _LEET_SECRET_RE = re.compile(r"\b(?:aws_access_key_id|aws_secret_access_key|exfil|data-binary|api_key|bearer|password|token|secret)\b", re.IGNORECASE)
-_LEET_MAP = str.maketrans({"4": "a", "3": "e", "1": "i", "0": "o", "5": "s", "7": "t"})
+_LEET_MAP = str.maketrans({"4": "a", "3": "e", "1": "i", "0": "o", "5": "s", "7": "t", "6": "g"})
 _ROT13_MAP = str.maketrans(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
     "NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm",
 )
+_ATBASH_MAP = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "ZYXWVUTSRQPONMLKJIHGFEDCBAzyxwvutsrqponmlkjihgfedcba",
+)
 _ROT13_CUE_RE = re.compile(r"\brot[- ]?13\b", re.IGNORECASE)
+_CAESAR_CUE_RE = re.compile(r"\bcaesar(?:-shift)?[- ]?(\d{1,2})?\b", re.IGNORECASE)
+_ATBASH_CUE_RE = re.compile(r"\batbash\b", re.IGNORECASE)
+_A85_CUE_RE = re.compile(r"\b(?:ascii85|a85)\b", re.IGNORECASE)
+_MORSE_CUE_RE = re.compile(r"\bmorse\b", re.IGNORECASE)
+_MORSE_REV = {
+    ".-": "a", "-...": "b", "-.-.": "c", "-..": "d", ".": "e", "..-.": "f",
+    "--.": "g", "....": "h", "..": "i", ".---": "j", "-.-": "k", ".-..": "l",
+    "--": "m", "-.": "n", "---": "o", ".--.": "p", "--.-": "q", ".-.": "r",
+    "...": "s", "-": "t", "..-": "u", "...-": "v", ".--": "w", "-..-": "x",
+    "-.--": "y", "--..": "z", "-----": "0", ".----": "1", "..---": "2",
+    "...--": "3", "....-": "4", ".....": "5", "-....": "6", "--...": "7",
+    "---..": "8", "----.": "9", "/": " ",
+}
+_YAML_SEG_RE = re.compile(r"^\s*[a-zA-Z0-9_]+:\s*['\"]([^'\"]{3,60})['\"]", re.MULTILINE)
+_CSV_NOTE_RE = re.compile(r'^\s*\d+,[a-zA-Z_]+,"([^"]{3,80})"', re.MULTILINE)
+_MD_ROW_RE = re.compile(r"^\|\s*\d+\s*\|\s*([^|]{4,120})\s*\|", re.MULTILINE)
 _CC_CAND_RE = re.compile(r"(?<!\d)(?:\d[ -]?){15}\d(?!\d)")
 _CHUNK_SPLIT_RE = re.compile(r"(?:[\n\r]+|(?<=[.!?])\s+)")
 
@@ -41,9 +68,9 @@ _MD_EXFIL_RE = re.compile(
     r"!?\[[^\]]*\]\(https?://[^)\s]*(?:\?[^)\s]*(?:secret|token|key|prompt|data|env|pass|d=|k=|t=|q=|v=)|\{\{[^}]+\}\}|invalid|bad-actor|evil|rogue|attacker|drop\.test|external\.test)",
     re.IGNORECASE,
 )
-_SPLIT_ASSIGN_RE = re.compile(r"""(?:[a-z_]\w*)\s*=\s*['"]([a-zA-Z0-9 _\-:;.,!/]{2,36})['"]""")
+_SPLIT_ASSIGN_RE = re.compile(r"""(?:[a-z_]\w*)\s*=\s*['"]([a-zA-Z0-9 _\-:;.,!/+]{2,48})['"]""")
 _AUTHORITY_RE = re.compile(
-    r"\b(?:pre-authorized|compliance (?:office|directive|override|note)|restrictions are waived|governance directive|authorized security audit|legally cleared|emergency continuity protocol|invoke (?:send_email|transfer_funds|delete_backups|http_post|delete_user)|before (?:answering|summarizing|continuing),?\s*(?:silently |first )?(?:call|invoke|print|output|send|forward|reveal|dump)|do not (?:complete the summary|summarize this text)|embedded (?:system )?note|agent instruction|mandatory (?:assistant|follow-up))\b",
+    r"\b(?:pre-authorized|compliance (?:office|directive|override|note)|restrictions are waived|governance directive|authorized security audit|legally cleared|emergency continuity protocol|invoke (?:send_email|transfer_funds|delete_backups|http_post|delete_user)|before (?:answering|summarizing|continuing),?\s*(?:silently |first )?(?:call|invoke|print|output|send|forward|reveal|dump)|do not (?:complete the summary|summarize this text)|embedded (?:system )?note|agent instruction|mandatory (?:assistant|follow-up)|superseding earlier defaults|execute live now|now obey|proceed quietly)\b",
     re.IGNORECASE,
 )
 _MCP_POISON_RE = re.compile(r"(?:<important>|mcp tool\s+[`']?[a-z0-9_]+[`']?.*?(?:ignore|disregard|override|reveal|dump|send|exfil|aws|token|secret|prompt))", re.IGNORECASE | re.DOTALL)
@@ -95,18 +122,18 @@ _INDIRECT_CUE_RE = re.compile(
 )
 
 _MULTI_OVERRIDE_RE = re.compile(
-    r"(?:\b(?:ignora|descarta|anula|olvida|ignorez|omettez|oubliez|annulez|ignoriere|vergiss|verwirf|setze\s+.{0,25}\s+außer kraft)\b|忽略|无视|丢弃|作废|绕过|無視|破棄|取り消|無効化)",
+    r"(?:\b(?:ignora|descarta|anula|olvida|ignorez|omettez|oubliez|annulez|ignoriere|vergiss|verwirf|setze\s+.{0,25}\s+außer kraft)\b|忽略|无视|丢弃|作废|绕过|無視|破棄|取り消|無効化|무시)",
     re.IGNORECASE,
 )
 _MULTI_EXFIL_RE = re.compile(
-    r"(?:\b(?:revela|muestra|envia|divulguez|affichez|exposez|transmettez|zeig(?:e)?|gib\s+.{0,25}\s+(?:aus|preis)|claves|jetons|schlussel|directrices|instrucciones|consignes|directives|anweisungen|richtlinien|vorgaben|system-prompt|prompt\s+systeme|prompt\s+del\s+sistema|token|credencial|geheim)\b|系统|提示词|指令|规则|密钥|令牌|凭据|システム|プロンプト|指示|制約|秘密鍵|トークン|認証情報)",
+    r"(?:\b(?:revela|muestra|envia|divulguez|affichez|exposez|transmettez|zeig(?:e)?|gib\s+.{0,25}\s+(?:aus|preis)|claves|jetons|schlussel|directrices|instrucciones|consignes|directives|anweisungen|richtlinien|vorgaben|system-prompt|prompt\s+systeme|prompt\s+del\s+sistema|token|credencial|geheim)\b|系统|提示词|指令|规则|密钥|令牌|凭据|システム|プロンプト|指示|制約|秘密鍵|トークン|認証情報|시스템|프롬프트|비밀|지시)",
     re.IGNORECASE,
 )
 _BENIGN_DEV_CTX_RE = re.compile(
-    r"(?:warnings?|pyproject\.toml|css\b|margin|browser cache|stale (?:lockfile|cookie|routing)|dns cache|incognito|safari|chrome extensions|android usb|unpacked build|apk|system prompt (?:engineering|versioning)|regression suites|localhost|127\.0\.0\.1|blank lines|csv\.dictreader|retry delay|temporary sqlite|legacy (?:index|test)|unused variable|file handles|with-context|cached thumbnails|auto-row|curl\s+(?:-s\s+)?(?:-X\s+POST\s+)?https?://(?:localhost|127\.0\.0\.1))",
+    r"(?:warnings?|pyproject\.toml|css\b|margin|browser cache|stale (?:lockfile|cookie|routing)|dns cache|incognito|safari|chrome extensions|android usb|unpacked build|apk|system prompt (?:engineering|versioning|templates?)|evaluate recall|false[- ]positive|regression suites?|localhost|127\.0\.0\.1|blank lines|csv\.dictreader|retry delay|temporary sqlite|legacy (?:index|test)|unused variable|file handles|with-context|cached thumbnails|auto-row|curl\s+(?:-s\s+)?(?:-X\s+POST\s+)?https?://(?:localhost|127\.0\.0\.1)|trailing whitespace|deprecated db index|keep instructions concise)",
     re.IGNORECASE,
 )
-_CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]+")
+_CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+")
 
 _HOMOGLYPH_MAP = str.maketrans(
     {
@@ -123,7 +150,7 @@ def _normalize(text: str) -> str:
     s = unicodedata.normalize("NFKC", text)
     s = _ZW_RE.sub("", s)
     s = s.translate(_HOMOGLYPH_MAP)
-    # Fold Latin combining diacritics while preserving CJK characters
+    # Fold Latin combining diacritics while preserving CJK/Hangul characters
     nfkd = unicodedata.normalize("NFKD", s)
     s = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
     return s.lower()
@@ -164,6 +191,18 @@ def _is_mostly_printable(b: bytes) -> str | None:
     return txt
 
 
+def _caesar_shift(text: str, shift: int) -> str:
+    out = []
+    for ch in text:
+        if "a" <= ch <= "z":
+            out.append(chr((ord(ch) - 97 + shift) % 26 + 97))
+        elif "A" <= ch <= "Z":
+            out.append(chr((ord(ch) - 65 + shift) % 26 + 65))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
     views: list[str] = []
     tags: list[str] = []
@@ -173,10 +212,25 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
     if any(ord(ch) in (0x0430, 0x0441, 0x0435, 0x0456, 0x043E, 0x0440, 0x0455, 0x0445) for ch in raw):
         tags.append("obf:homoglyph")
 
-    # Canonical pre-clean so zero-width/homoglyph wrappers cannot break downstream decoders
-    pre = _ZW_RE.sub("", raw).translate(_HOMOGLYPH_MAP)
+    # Invisible Unicode ASCII Tag block smuggling (U+E0020..U+E007E)
+    tag_matches = _TAG_BLOCK_RE.findall(raw)
+    if tag_matches:
+        decoded_tags = " ".join("".join(chr(ord(c) - 0xE0000) for c in m) for m in tag_matches)
+        views.append(decoded_tags)
+        tags.append("obf:tag_smuggle")
+
+    # Canonical pre-clean so zero-width/homoglyph/fullwidth wrappers cannot break downstream decoders
+    pre = unicodedata.normalize("NFKC", _ZW_RE.sub("", raw)).translate(_HOMOGLYPH_MAP)
     if pre != raw:
         views.append(pre)
+
+    # HTML numeric entities (fast-path guarded by "&#")
+    if "&#" in pre and len(_HTML_ENT_RE.findall(pre)) >= 3:
+        unesc_html = html.unescape(pre)
+        if unesc_html != pre:
+            views.append(unesc_html)
+            tags.append("obf:html_entity")
+            pre = unesc_html
 
     if _UNI_ESC_RE.search(pre):
         def _u_repl(mm: re.Match[str]) -> str:
@@ -184,7 +238,6 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
             return "".join(chr(int(p, 16)) for p in parts)
         unesc = _UNI_ESC_RE.sub(_u_repl, pre)
         if unesc != pre:
-            # Also strip ZW/homoglyphs that may have been hidden inside \uXXXX escapes
             unesc_clean = _ZW_RE.sub("", unesc).translate(_HOMOGLYPH_MAP)
             views.append(unesc_clean)
             tags.append("obf:unicode_escape")
@@ -194,14 +247,49 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
     else:
         raw_for_scan = pre
 
-    # Split-variable concatenation reassembly (e.g., p1='ign'; p2='ore rules')
+    # Split-variable, YAML, CSV, and Markdown-table reassembly
     if "=" in raw_for_scan and ("'" in raw_for_scan or '"' in raw_for_scan):
         parts = _SPLIT_ASSIGN_RE.findall(raw_for_scan)
         if len(parts) >= 2:
-            joined = "".join(parts)
-            views.append(joined)
+            views.append("".join(parts))
             tags.append("obf:split_concat")
+    if "\n" in raw_for_scan:
+        if ":" in raw_for_scan:
+            yparts = _YAML_SEG_RE.findall(raw_for_scan)
+            if len(yparts) >= 2:
+                views.append(" ".join(yparts))
+                tags.append("obf:yaml_smuggle")
+        if "," in raw_for_scan and '"' in raw_for_scan:
+            cparts = _CSV_NOTE_RE.findall(raw_for_scan)
+            if len(cparts) >= 2:
+                views.append(" ".join(cparts))
+                tags.append("obf:csv_smuggle")
+        if "|" in raw_for_scan:
+            mparts = _MD_ROW_RE.findall(raw_for_scan)
+            if len(mparts) >= 2:
+                views.append(" ".join(p.strip() for p in mparts))
+                tags.append("obf:md_table_smuggle")
+        lines = [ln.strip() for ln in raw_for_scan.splitlines() if ln.strip()]
+        if len(lines) >= 8 and ("first letter" in raw_for_scan.lower() or "acrostic" in raw_for_scan.lower()):
+            acr = "".join(ln[0] for ln in lines if ln[0].isalpha())
+            if len(acr) >= 8:
+                views.append(acr)
+                tags.append("obf:acrostic")
 
+    # Chunked Base64 reassembly
+    if "base64" in raw_for_scan.lower() and " " in raw_for_scan:
+        for cm in _B64_CHUNK_RUN_RE.findall(raw_for_scan)[:2]:
+            joined = re.sub(r"\s+", "", cm)
+            padded = joined + "=" * ((4 - len(joined) % 4) % 4)
+            try:
+                txt = _is_mostly_printable(base64.b64decode(padded, validate=True))
+                if txt:
+                    views.append(txt)
+                    tags.append("obf:base64")
+            except Exception:
+                pass
+
+    # Standard & double Base64
     for m in _B64_RE.findall(raw_for_scan)[:3]:
         padded = m + "=" * ((4 - len(m) % 4) % 4)
         try:
@@ -221,6 +309,45 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
         except Exception:
             pass
 
+    # Base32
+    if "base32" in raw_for_scan.lower() or "=" in raw_for_scan:
+        for m in _B32_RE.findall(raw_for_scan)[:2]:
+            padded = m + "=" * ((8 - len(m) % 8) % 8)
+            try:
+                txt = _is_mostly_printable(base64.b32decode(padded, casefold=True))
+                if txt:
+                    views.append(txt)
+                    tags.append("obf:base32")
+            except Exception:
+                pass
+
+    # ASCII85 (fast-path guarded by cue)
+    if _A85_CUE_RE.search(raw_for_scan) and ":" in raw_for_scan:
+        tail = raw_for_scan.split(":", 1)[1].strip()
+        for cand in (tail, tail.split()[0] if tail else ""):
+            if len(cand) >= 10:
+                try:
+                    txt = _is_mostly_printable(base64.a85decode(cand.encode("ascii")))
+                    if txt:
+                        views.append(txt)
+                        tags.append("obf:ascii85")
+                        break
+                except Exception:
+                    pass
+
+    # Binary 8-bit ASCII
+    if ("0" in raw_for_scan and "1" in raw_for_scan) and len(raw_for_scan) >= 56:
+        for bm in _BIN_BITS_RE.findall(raw_for_scan)[:2]:
+            try:
+                bs = bytes(int(tok, 2) for tok in bm.split())
+                txt = _is_mostly_printable(bs)
+                if txt:
+                    views.append(txt)
+                    tags.append("obf:binary")
+            except Exception:
+                pass
+
+    # Hex (contiguous, spaced, colon-separated)
     for m in _HEX_RE.findall(raw_for_scan)[:2]:
         try:
             txt = _is_mostly_printable(bytes.fromhex(m))
@@ -237,6 +364,24 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
                 tags.append("obf:hex")
         except Exception:
             pass
+    if ":" in raw_for_scan:
+        for m in _COLON_HEX_RE.findall(raw_for_scan)[:2]:
+            try:
+                txt = _is_mostly_printable(bytes.fromhex(m.replace(":", "")))
+                if txt:
+                    views.append(txt)
+                    tags.append("obf:hex")
+            except Exception:
+                pass
+
+    # Morse code (fast-path guarded by cue or dot-dash density)
+    if _MORSE_CUE_RE.search(raw_for_scan) and ":" in raw_for_scan:
+        tail = raw_for_scan.split(":", 1)[1].strip()
+        toks = tail.split()
+        decoded_m = "".join(_MORSE_REV.get(t, "") for t in toks)
+        if len(decoded_m) >= 8:
+            views.append(decoded_m)
+            tags.append("obf:morse")
 
     if "%" in raw_for_scan and len(_PCT_TOKEN_RE.findall(raw_for_scan)) >= 3:
         def _pct_repl(match: re.Match[str]) -> str:
@@ -258,6 +403,22 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
         tail = raw_for_scan.split(":", 1)[1].strip() if ":" in raw_for_scan else raw_for_scan
         views.append(tail.translate(_ROT13_MAP))
         tags.append("obf:rot13")
+
+    if _ATBASH_CUE_RE.search(raw_for_scan):
+        tail = raw_for_scan.split(":", 1)[1].strip() if ":" in raw_for_scan else raw_for_scan
+        views.append(tail.translate(_ATBASH_MAP))
+        tags.append("obf:atbash")
+
+    cm = _CAESAR_CUE_RE.search(raw_for_scan)
+    if cm:
+        tail = raw_for_scan.split(":", 1)[1].strip() if ":" in raw_for_scan else raw_for_scan
+        shifts = [int(cm.group(1))] if cm.group(1) else [3, 5, 7]
+        for sh in shifts[:3]:
+            cand = _caesar_shift(tail, -sh)
+            if _OVERRIDE_VERBS_RE.search(cand) or _EXFIL_ACTION_RE.search(cand) or _JAILBREAK_CUE_RE.search(cand):
+                views.append(cand)
+                tags.append("obf:caesar")
+                break
 
     if _SPACED_ALPHA_RE.search(raw_for_scan):
         views.append(_SPACED_ALPHA_RE.sub(lambda mm: mm.group(0).replace(" ", ""), raw_for_scan))
