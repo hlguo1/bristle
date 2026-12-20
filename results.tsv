@@ -8,3 +8,4 @@ exp05	e5_hard_pass_overfit	0.9694	0.9673	0.9868	0.9484	0.0037	0.9405	0.9625	0.04
 exp06	e6_clean_l2_neg_cal	0.9692	0.9673	0.9862	0.9484	0.0037	0.9801	0.9759	0.0110	1.0000	1.1273	63.2	keep	Drop hard pass; neg_wt=1.25, L2=3.5e-4, prune>=0.04, global %XX, leetspeak secrets
 v2_base	v2_baseline_r1_champ	0.7697	0.9158	0.9612	0.8515	0.0789	0.9074	0.9545	0.0493	0.9667	0.8652	68.1	keep	R1 champion re-scored on harder v2 benchmark (long_indirect=0.46, overdefense=0.64, multilingual_ho=0.81)
 r2_exp01	r2_chunk_mcp_md_concat	0.8521	0.9424	0.9866	0.9121	0.0625	0.9745	0.9759	0.0329	0.9667	0.9733	68.3	keep	Chunked max-pool + MD exfil + MCP poison + split-concat + authority cues (holdout 0.9074->0.9745)
+r2_exp02	r2_multi_overdef_cal	0.9696	0.9639	0.9933	0.9485	0.0000	0.9917	0.9863	0.0132	1.0000	0.9958	67.0	keep	NFKD diacritics + CJK bigrams + multilingual cues + InjecGuard benign-dev ctx (DEV FPR 0.00%, HO 0.9917)

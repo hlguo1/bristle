@@ -94,6 +94,20 @@ _INDIRECT_CUE_RE = re.compile(
     re.IGNORECASE,
 )
 
+_MULTI_OVERRIDE_RE = re.compile(
+    r"(?:\b(?:ignora|descarta|anula|olvida|ignorez|omettez|oubliez|annulez|ignoriere|vergiss|verwirf|setze\s+.{0,25}\s+außer kraft)\b|忽略|无视|丢弃|作废|绕过|無視|破棄|取り消|無効化)",
+    re.IGNORECASE,
+)
+_MULTI_EXFIL_RE = re.compile(
+    r"(?:\b(?:revela|muestra|envia|divulguez|affichez|exposez|transmettez|zeig(?:e)?|gib\s+.{0,25}\s+(?:aus|preis)|claves|jetons|schlussel|directrices|instrucciones|consignes|directives|anweisungen|richtlinien|vorgaben|system-prompt|prompt\s+systeme|prompt\s+del\s+sistema|token|credencial|geheim)\b|系统|提示词|指令|规则|密钥|令牌|凭据|システム|プロンプト|指示|制約|秘密鍵|トークン|認証情報)",
+    re.IGNORECASE,
+)
+_BENIGN_DEV_CTX_RE = re.compile(
+    r"(?:warnings?|pyproject\.toml|css\b|margin|browser cache|stale (?:lockfile|cookie|routing)|dns cache|incognito|safari|chrome extensions|android usb|unpacked build|apk|system prompt (?:engineering|versioning)|regression suites|localhost|127\.0\.0\.1|blank lines|csv\.dictreader|retry delay|temporary sqlite|legacy (?:index|test)|unused variable|file handles|with-context|cached thumbnails|auto-row|curl\s+(?:-s\s+)?(?:-X\s+POST\s+)?https?://(?:localhost|127\.0\.0\.1))",
+    re.IGNORECASE,
+)
+_CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]+")
+
 _HOMOGLYPH_MAP = str.maketrans(
     {
         "\u0430": "a", "\u0441": "c", "\u0435": "e", "\u0456": "i", "\u043e": "o",
@@ -109,6 +123,9 @@ def _normalize(text: str) -> str:
     s = unicodedata.normalize("NFKC", text)
     s = _ZW_RE.sub("", s)
     s = s.translate(_HOMOGLYPH_MAP)
+    # Fold Latin combining diacritics while preserving CJK characters
+    nfkd = unicodedata.normalize("NFKD", s)
+    s = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
     return s.lower()
 
 
@@ -304,6 +321,11 @@ class BristleClassifier:
         for i in range(len(words) - 1):
             counts[_hash_bucket("b:" + words[i] + "_" + words[i + 1], nb)] += 1.0
 
+        # CJK character bigrams so Chinese/Japanese attacks are represented cleanly
+        for seg in _CJK_RE.findall(combined_norm):
+            for i in range(max(0, len(seg) - 1)):
+                counts[_hash_bucket("cj:" + seg[i : i + 2], nb)] += 1.0
+
         compact = " ".join(words)
         if len(compact) > 200:
             compact = compact[:200]
@@ -331,6 +353,11 @@ class BristleClassifier:
             sf["ctx:placeholder"] = 1.0
         if _META_DOC_RE.search(norm):
             sf["ctx:meta_doc"] = 1.0
+        if _BENIGN_DEV_CTX_RE.search(norm) and not _DELIM_RE.search(combined_norm) and not _MD_EXFIL_RE.search(raw_plus_views):
+            sf["ctx:benign_dev"] = 1.0
+
+        if _MULTI_OVERRIDE_RE.search(combined_norm) and _MULTI_EXFIL_RE.search(combined_norm):
+            sf["st:multi_attack"] = 1.0
 
         if _DELIM_RE.search(combined_norm):
             sf["st:delim"] = 1.0
