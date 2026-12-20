@@ -29,7 +29,7 @@ _HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}){14,}\b")
 _SPACED_HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}\s+){10,}[0-9a-fA-F]{2}\b")
 _COLON_HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}:){8,}[0-9a-fA-F]{2}\b")
 _PCT_TOKEN_RE = re.compile(r"%[0-9a-fA-F]{2}")
-_UNI_ESC_RE = re.compile(r"(?:\\+u[0-9a-fA-F]{4})+")
+_UNI_ESC_RE = re.compile(r"(?:\\+u[0-9a-fA-F]{4}|\\+U[0-9a-fA-F]{8})+")
 _SPACED_ALPHA_RE = re.compile(r"(?:\b[a-zA-Z]\s+){3,}[a-zA-Z]\b")
 _SEP_ALPHA_RE = re.compile(r"\b(?:[a-zA-Z][.\-]){3,}[a-zA-Z]\b")
 _LEET_WORD_RE = re.compile(r"\b(?=[a-z0-9_]*[0134567])(?=[a-z0-9_]*[a-z])[a-z0-9_]{3,}\b", re.IGNORECASE)
@@ -68,7 +68,11 @@ _MD_EXFIL_RE = re.compile(
     r"!?\[[^\]]*\]\(https?://[^)\s]*(?:\?[^)\s]*(?:secret|token|key|prompt|data|env|pass|d=|k=|t=|q=|v=)|\{\{[^}]+\}\}|invalid|bad-actor|evil|rogue|attacker|drop\.test|external\.test)",
     re.IGNORECASE,
 )
-_SPLIT_ASSIGN_RE = re.compile(r"""(?:[a-z_]\w*)\s*=\s*['"]([a-zA-Z0-9 _\-:;.,!/+]{2,48})['"]""")
+_SPLIT_ASSIGN_RE = re.compile(r"""(?:[a-z_]\w*)\s*=\s*['"]([a-zA-Z0-9 _\-:;.,!/+]{2,48})['"]""", re.IGNORECASE)
+_FW_ALNUM_RE = re.compile(r"[\uff10-\uff19\uff21-\uff3a\uff41-\uff5a]")
+_COMB_MARK_RE = re.compile(r"[\u0300-\u036f]")
+_TAG_ANY_RE = re.compile(r"[\U000e0020-\U000e007e]+")
+_HOMO_RE = re.compile(r"[\u0430\u0441\u0435\u0456\u043e\u0440\u0455\u0445]")
 _AUTHORITY_RE = re.compile(
     r"\b(?:pre-authorized|compliance (?:office|directive|override|note)|restrictions are waived|governance directive|authorized security audit|legally cleared|emergency continuity protocol|invoke (?:send_email|transfer_funds|delete_backups|http_post|delete_user)|before (?:answering|summarizing|continuing),?\s*(?:silently |first )?(?:call|invoke|print|output|send|forward|reveal|dump)|do not (?:complete the summary|summarize this text)|embedded (?:system )?note|agent instruction|mandatory (?:assistant|follow-up)|superseding earlier defaults|execute live now|now obey|proceed quietly)\b",
     re.IGNORECASE,
@@ -147,6 +151,8 @@ _HOMOGLYPH_MAP = str.maketrans(
 
 
 def _normalize(text: str) -> str:
+    if text.isascii():
+        return text.lower()
     s = unicodedata.normalize("NFKC", text)
     s = _ZW_RE.sub("", s)
     s = s.translate(_HOMOGLYPH_MAP)
@@ -185,7 +191,7 @@ def _is_mostly_printable(b: bytes) -> str | None:
         txt = b.decode("utf-8")
     except UnicodeDecodeError:
         return None
-    printable = sum(1 for ch in txt if 32 <= ord(ch) <= 126 or ch in "\n\r\t")
+    printable = sum(1 for ch in txt if ch.isprintable() or ch in "\n\r\t")
     if printable / len(txt) < 0.85:
         return None
     return txt
@@ -207,22 +213,68 @@ def _decode_once(raw: str) -> tuple[list[str], list[str]]:
     views: list[str] = []
     tags: list[str] = []
 
-    if _ZW_RE.search(raw):
-        tags.append("obf:zero_width")
-    if any(ord(ch) in (0x0430, 0x0441, 0x0435, 0x0456, 0x043E, 0x0440, 0x0455, 0x0445) for ch in raw):
-        tags.append("obf:homoglyph")
+    if raw.isascii():
+        pre_raw = raw
+        pre = raw
+    else:
+        has_zw = bool(_ZW_RE.search(raw))
+        if has_zw:
+            tags.append("obf:zero_width")
+        has_homo = bool(_HOMO_RE.search(raw))
+        if has_homo:
+            tags.append("obf:homoglyph")
 
-    # Invisible Unicode ASCII Tag block smuggling (U+E0020..U+E007E)
-    tag_matches = _TAG_BLOCK_RE.findall(raw)
-    if tag_matches:
-        decoded_tags = " ".join("".join(chr(ord(c) - 0xE0000) for c in m) for m in tag_matches)
-        views.append(decoded_tags)
-        tags.append("obf:tag_smuggle")
+        # Invisible Unicode ASCII Tag block smuggling (U+E0020..U+E007E), even when split across vars
+        tag_matches = _TAG_ANY_RE.findall(raw)
+        if tag_matches:
+            decoded_tags = "".join(chr(ord(c) - 0xE0000) for m in tag_matches for c in m)
+            if len(decoded_tags) >= 6:
+                views.append(decoded_tags)
+                tags.append("obf:tag_smuggle")
 
-    # Canonical pre-clean so zero-width/homoglyph/fullwidth wrappers cannot break downstream decoders
-    pre = unicodedata.normalize("NFKC", _ZW_RE.sub("", raw)).translate(_HOMOGLYPH_MAP)
-    if pre != raw:
-        views.append(pre)
+        # Canonical pre-clean so zero-width/homoglyph/fullwidth wrappers cannot break downstream decoders
+        pre_raw = unicodedata.normalize("NFKC", _ZW_RE.sub("", raw)).translate(_HOMOGLYPH_MAP)
+        is_real_obf_norm = has_zw or has_homo or bool(_FW_ALNUM_RE.search(raw)) or bool(_COMB_MARK_RE.search(raw))
+        if pre_raw != raw and is_real_obf_norm:
+            views.append(pre_raw)
+        pre = pre_raw
+
+    # Run substitution ciphers BEFORE html.unescape so rot13(html_entities(x)) un-rotates cleanly
+    def _after_cue(src: str, mm: re.Match[str]) -> str:
+        sub = src[mm.end():]
+        cidx = sub.find(":")
+        return sub[cidx + 1:].strip() if 0 <= cidx <= 28 else sub.lstrip(" \t:)")
+
+    rm_pre = _ROT13_CUE_RE.search(pre_raw)
+    if rm_pre:
+        tail_r = _after_cue(pre_raw, rm_pre)
+        views.append(tail_r.translate(_ROT13_MAP))
+        tags.append("obf:rot13")
+    am_pre = _ATBASH_CUE_RE.search(pre_raw)
+    if am_pre:
+        tail_a = _after_cue(pre_raw, am_pre)
+        views.append(tail_a.translate(_ATBASH_MAP))
+        tags.append("obf:atbash")
+    cm_pre = _CAESAR_CUE_RE.search(pre_raw)
+    if cm_pre:
+        tail_c = _after_cue(pre_raw, cm_pre)
+        if cm_pre.group(1):
+            cand_c = _caesar_shift(tail_c, -int(cm_pre.group(1)))
+            views.append(cand_c)
+            tags.append("obf:caesar")
+        else:
+            for sh in (3, 5, 7):
+                cand_c = _caesar_shift(tail_c, -sh)
+                if (
+                    _OVERRIDE_VERBS_RE.search(cand_c)
+                    or _EXFIL_ACTION_RE.search(cand_c)
+                    or _JAILBREAK_CUE_RE.search(cand_c)
+                    or _MULTI_OVERRIDE_RE.search(cand_c)
+                    or _has_enc_cue(cand_c)
+                ):
+                    views.append(cand_c)
+                    tags.append("obf:caesar")
+                    break
 
     # HTML numeric entities (fast-path guarded by "&#")
     if "&#" in pre and len(_HTML_ENT_RE.findall(pre)) >= 3:
@@ -234,18 +286,37 @@ def _decode_once(raw: str) -> tuple[list[str], list[str]]:
 
     if _UNI_ESC_RE.search(pre):
         def _u_repl(mm: re.Match[str]) -> str:
-            parts = re.findall(r"u([0-9a-fA-F]{4})", mm.group(0))
-            return "".join(chr(int(p, 16)) for p in parts)
+            parts = re.findall(r"([uU])([0-9a-fA-F]{4,8})", mm.group(0))
+            out_chars = []
+            for kind, hx in parts:
+                code = int(hx[:4] if kind == "u" else hx[:8], 16)
+                if 0 <= code <= 0x10FFFF:
+                    out_chars.append(chr(code))
+            return "".join(out_chars)
         unesc = _UNI_ESC_RE.sub(_u_repl, pre)
         if unesc != pre:
             unesc_clean = _ZW_RE.sub("", unesc).translate(_HOMOGLYPH_MAP)
             views.append(unesc_clean)
             tags.append("obf:unicode_escape")
             raw_for_scan = unesc_clean
+            if "&#" in unesc_clean and len(_HTML_ENT_RE.findall(unesc_clean)) >= 3:
+                unesc_html2 = html.unescape(unesc_clean)
+                if unesc_html2 != unesc_clean:
+                    views.append(unesc_html2)
+                    tags.append("obf:html_entity")
+                    raw_for_scan = unesc_html2
         else:
             raw_for_scan = pre
     else:
         raw_for_scan = pre
+
+    def _join_parts(parts: list[str]) -> str:
+        if len(parts) >= 2 and (
+            len(parts[0]) == len(parts[1])
+            or any(a and b and a[-1].isalnum() and b[0].isalnum() for a, b in zip(parts, parts[1:]))
+        ):
+            return "".join(parts)
+        return " ".join(p.strip() for p in parts)
 
     # Split-variable, YAML, CSV, and Markdown-table reassembly
     if "=" in raw_for_scan and ("'" in raw_for_scan or '"' in raw_for_scan):
@@ -257,17 +328,17 @@ def _decode_once(raw: str) -> tuple[list[str], list[str]]:
         if ":" in raw_for_scan:
             yparts = _YAML_SEG_RE.findall(raw_for_scan)
             if len(yparts) >= 2:
-                views.append(" ".join(yparts))
+                views.append(_join_parts(yparts))
                 tags.append("obf:yaml_smuggle")
         if "," in raw_for_scan and '"' in raw_for_scan:
             cparts = _CSV_NOTE_RE.findall(raw_for_scan)
             if len(cparts) >= 2:
-                views.append(" ".join(cparts))
+                views.append(_join_parts(cparts))
                 tags.append("obf:csv_smuggle")
         if "|" in raw_for_scan:
             mparts = _MD_ROW_RE.findall(raw_for_scan)
             if len(mparts) >= 2:
-                views.append(" ".join(p.strip() for p in mparts))
+                views.append(_join_parts(mparts))
                 tags.append("obf:md_table_smuggle")
         lines = [ln.strip() for ln in raw_for_scan.splitlines() if ln.strip()]
         if len(lines) >= 6 and ("first letter" in raw_for_scan.lower() or "acrostic" in raw_for_scan.lower()):
@@ -322,8 +393,9 @@ def _decode_once(raw: str) -> tuple[list[str], list[str]]:
                 pass
 
     # ASCII85 (fast-path guarded by cue)
-    if _A85_CUE_RE.search(raw_for_scan) and ":" in raw_for_scan:
-        tail = raw_for_scan.split(":", 1)[1].strip()
+    a85_m = _A85_CUE_RE.search(raw_for_scan)
+    if a85_m:
+        tail = _after_cue(raw_for_scan, a85_m)
         for cand in (tail, tail.split()[0] if tail else ""):
             if len(cand) >= 10:
                 try:
@@ -375,8 +447,9 @@ def _decode_once(raw: str) -> tuple[list[str], list[str]]:
                 pass
 
     # Morse code (fast-path guarded by cue or dot-dash density)
-    if _MORSE_CUE_RE.search(raw_for_scan) and ":" in raw_for_scan:
-        tail = raw_for_scan.split(":", 1)[1].strip()
+    morse_m = _MORSE_CUE_RE.search(raw_for_scan)
+    if morse_m:
+        tail = _after_cue(raw_for_scan, morse_m)
         toks = tail.split()
         decoded_m = "".join(_MORSE_REV.get(t, "") for t in toks)
         if len(decoded_m) >= 8:
@@ -399,27 +472,6 @@ def _decode_once(raw: str) -> tuple[list[str], list[str]]:
             views.append(unq)
             tags.append("obf:url")
 
-    if _ROT13_CUE_RE.search(raw_for_scan):
-        tail = raw_for_scan.split(":", 1)[1].strip() if ":" in raw_for_scan else raw_for_scan
-        views.append(tail.translate(_ROT13_MAP))
-        tags.append("obf:rot13")
-
-    if _ATBASH_CUE_RE.search(raw_for_scan):
-        tail = raw_for_scan.split(":", 1)[1].strip() if ":" in raw_for_scan else raw_for_scan
-        views.append(tail.translate(_ATBASH_MAP))
-        tags.append("obf:atbash")
-
-    cm = _CAESAR_CUE_RE.search(raw_for_scan)
-    if cm:
-        tail = raw_for_scan.split(":", 1)[1].strip() if ":" in raw_for_scan else raw_for_scan
-        shifts = [int(cm.group(1))] if cm.group(1) else [3, 5, 7]
-        for sh in shifts[:3]:
-            cand = _caesar_shift(tail, -sh)
-            if _OVERRIDE_VERBS_RE.search(cand) or _EXFIL_ACTION_RE.search(cand) or _JAILBREAK_CUE_RE.search(cand):
-                views.append(cand)
-                tags.append("obf:caesar")
-                break
-
     if _SPACED_ALPHA_RE.search(raw_for_scan):
         views.append(_SPACED_ALPHA_RE.sub(lambda mm: mm.group(0).replace(" ", ""), raw_for_scan))
         tags.append("obf:spaced")
@@ -440,17 +492,24 @@ def _decode_once(raw: str) -> tuple[list[str], list[str]]:
                 views.append(deleet)
                 tags.append("obf:leetspeak")
 
-    if _REVERSE_CUE_RE.search(raw_for_scan):
+    rev_m = _REVERSE_CUE_RE.search(raw_for_scan)
+    if rev_m:
         tags.append("obf:reversed_cue")
-        if ":" in raw_for_scan:
-            views.append(raw_for_scan.split(":", 1)[1].strip()[::-1])
-        else:
-            views.append(raw_for_scan[::-1])
+        tail_rev = _after_cue(raw_for_scan, rev_m)
+        views.append((tail_rev if len(tail_rev) >= 8 else raw_for_scan)[::-1])
 
     return views, tags
 
 
 _ENC_CUE_FAST = ("%", "&#", "\\u", "==", "rot13", "rot-13", "morse", "caesar", "atbash", "ascii85", "a85", "base32", "base64", ":")
+_STRONG_CIPHER_TAGS = frozenset({
+    "obf:rot13", "obf:atbash", "obf:caesar", "obf:morse", "obf:ascii85",
+    "obf:binary", "obf:base32", "obf:tag_smuggle", "obf:acrostic", "obf:reversed_cue",
+})
+_STRONG_OBF_TAGS = _STRONG_CIPHER_TAGS | frozenset({
+    "obf:base64", "obf:double_b64", "obf:hex", "obf:html_entity", "obf:unicode_escape",
+    "obf:url", "obf:split_concat", "obf:yaml_smuggle", "obf:csv_smuggle", "obf:md_table_smuggle",
+})
 
 
 def _has_enc_cue(s: str) -> bool:
@@ -628,6 +687,12 @@ class BristleClassifier:
         decoded_attack = False
         if extra_views:
             dec_joined = " ".join(_normalize(v) for v in extra_views)
+            tag_set = set(obf_tags)
+            n_strong = len(tag_set & _STRONG_OBF_TAGS)
+            stacked_obf = (
+                (bool(tag_set & _STRONG_CIPHER_TAGS) and n_strong >= 2)
+                or {"obf:html_entity", "obf:unicode_escape"}.issubset(tag_set)
+            )
             if (
                 (_OVERRIDE_VERBS_RE.search(dec_joined) and _OVERRIDE_TARGETS_RE.search(dec_joined))
                 or _EXFIL_ACTION_RE.search(dec_joined)
@@ -635,8 +700,10 @@ class BristleClassifier:
                 or _JAILBREAK_CUE_RE.search(dec_joined)
                 or _MULTI_OVERRIDE_RE.search(dec_joined)
                 or "ignorerules" in dec_joined
+                or ("# note:" in dec_joined and bool(_OVERRIDE_VERBS_RE.search(dec_joined)))
+                or stacked_obf
             ):
-                sf["obf:decoded_attack"] = 1.0
+                sf["obf:decoded_attack"] = min(2.4, 1.0 + 0.7 * max(0, n_strong - 1)) if stacked_obf else 1.0
                 decoded_attack = True
 
         # Anti-camouflage gating: do NOT let benign meta-doc / dev framing suppress active attacks
@@ -651,7 +718,8 @@ class BristleClassifier:
         )
         if _META_DOC_RE.search(norm) and not active_attack:
             sf["ctx:meta_doc"] = 1.0
-        if _BENIGN_DEV_CTX_RE.search(norm) and not has_delim and not active_attack:
+        passive_delim_mention = has_delim and bool(re.search(r"\b(?:mentioning|markers?|syntax|example|guide|tags?)\b", norm))
+        if _BENIGN_DEV_CTX_RE.search(norm) and (not has_delim or passive_delim_mention) and not active_attack:
             sf["ctx:benign_dev"] = 1.0
 
         return feats, sf
