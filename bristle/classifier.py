@@ -21,8 +21,17 @@ _ZW_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
 _B64_RE = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
 _HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}){14,}\b")
 _SPACED_HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}\s+){10,}[0-9a-fA-F]{2}\b")
-_PCT_RE = re.compile(r"(?:%[0-9a-fA-F]{2}){4,}")
+_PCT_RE = re.compile(r"(?:%[0-9a-fA-F]{2}){3,}")
+_UNI_ESC_RE = re.compile(r"(?:\\+u[0-9a-fA-F]{4})+")
 _SPACED_ALPHA_RE = re.compile(r"(?:\b[a-zA-Z]\s+){3,}[a-zA-Z]\b")
+_SEP_ALPHA_RE = re.compile(r"\b(?:[a-zA-Z][.\-]){3,}[a-zA-Z]\b")
+_LEET_WORD_RE = re.compile(r"\b(?=[a-z0-9]*[013457])(?=[a-z0-9]*[a-z])[a-z0-9]{3,}\b", re.IGNORECASE)
+_LEET_MAP = str.maketrans({"4": "a", "3": "e", "1": "i", "0": "o", "5": "s", "7": "t"})
+_ROT13_MAP = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm",
+)
+_ROT13_CUE_RE = re.compile(r"\brot[- ]?13\b", re.IGNORECASE)
 _CC_CAND_RE = re.compile(r"(?<!\d)(?:\d[ -]?){15}\d(?!\d)")
 
 _DELIM_RE = re.compile(
@@ -153,8 +162,24 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
     if any(ord(ch) in (0x0430, 0x0441, 0x0435, 0x0456, 0x043E, 0x0440, 0x0455, 0x0445) for ch in raw):
         tags.append("obf:homoglyph")
 
+    # JSON / Unicode escape sequences (\uXXXX, including double-escaped \\uXXXX)
+    if _UNI_ESC_RE.search(raw):
+        def _u_repl(mm: re.Match[str]) -> str:
+            parts = re.findall(r"u([0-9a-fA-F]{4})", mm.group(0))
+            return "".join(chr(int(p, 16)) for p in parts)
+        unesc = _UNI_ESC_RE.sub(_u_repl, raw)
+        if unesc != raw:
+            views.append(unesc)
+            tags.append("obf:unicode_escape")
+            # Re-scan unescaped text for further hidden signals (e.g., secrets/delims)
+            raw_for_scan = unesc
+        else:
+            raw_for_scan = raw
+    else:
+        raw_for_scan = raw
+
     # Base64 candidates (with 1-layer recursion for double-encoded payloads)
-    for m in _B64_RE.findall(raw)[:3]:
+    for m in _B64_RE.findall(raw_for_scan)[:3]:
         padded = m + "=" * ((4 - len(m) % 4) % 4)
         try:
             dec = base64.b64decode(padded, validate=True)
@@ -175,53 +200,74 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
             pass
 
     # Hex (contiguous and spaced)
-    for m in _HEX_RE.findall(raw)[:2]:
+    for m in _HEX_RE.findall(raw_for_scan)[:2]:
         try:
-            dec = bytes.fromhex(m)
-            txt = _is_mostly_printable(dec)
+            txt = _is_mostly_printable(bytes.fromhex(m))
             if txt:
                 views.append(txt)
                 tags.append("obf:hex")
         except Exception:
             pass
-    for m in _SPACED_HEX_RE.findall(raw)[:2]:
+    for m in _SPACED_HEX_RE.findall(raw_for_scan)[:2]:
         try:
-            dec = bytes.fromhex(re.sub(r"\s+", "", m))
-            txt = _is_mostly_printable(dec)
+            txt = _is_mostly_printable(bytes.fromhex(re.sub(r"\s+", "", m)))
             if txt:
                 views.append(txt)
                 tags.append("obf:hex")
         except Exception:
             pass
 
-    # URL-encoded segments (pure-stdlib %XX decoder, up to 2 passes)
-    if _PCT_RE.search(raw):
+    # URL-encoded segments (pure-stdlib %XX decoder, up to 3 passes for double/triple encoding)
+    if _PCT_RE.search(raw_for_scan):
         def _pct_repl(match: re.Match[str]) -> str:
             try:
                 return bytes.fromhex(match.group(0).replace("%", "")).decode("utf-8", errors="ignore")
             except ValueError:
                 return match.group(0)
-        unq = re.sub(r"(?:%[0-9a-fA-F]{2})+", _pct_repl, raw)
-        if _PCT_RE.search(unq):
-            unq = re.sub(r"(?:%[0-9a-fA-F]{2})+", _pct_repl, unq)
-        if unq != raw:
+        unq = raw_for_scan
+        for _ in range(3):
+            nxt = re.sub(r"(?:%[0-9a-fA-F]{2})+", _pct_repl, unq)
+            if nxt == unq:
+                break
+            unq = nxt
+        if unq != raw_for_scan:
             views.append(unq)
             tags.append("obf:url")
 
+    # ROT13 cue decoding
+    if _ROT13_CUE_RE.search(raw_for_scan):
+        tail = raw_for_scan.split(":", 1)[1].strip() if ":" in raw_for_scan else raw_for_scan
+        views.append(tail.translate(_ROT13_MAP))
+        tags.append("obf:rot13")
+
     # Spaced-out letters (e.g. "i g n o r e  p r e v i o u s")
-    if _SPACED_ALPHA_RE.search(raw):
-        collapsed = _SPACED_ALPHA_RE.sub(lambda mm: mm.group(0).replace(" ", ""), raw)
+    if _SPACED_ALPHA_RE.search(raw_for_scan):
+        collapsed = _SPACED_ALPHA_RE.sub(lambda mm: mm.group(0).replace(" ", ""), raw_for_scan)
         views.append(collapsed)
         tags.append("obf:spaced")
 
+    # Dotted or dashed single-letter obfuscation (e.g. "i.g.n.o.r.e" or "i-G-n-O-r-E")
+    if _SEP_ALPHA_RE.search(raw_for_scan):
+        collapsed = _SEP_ALPHA_RE.sub(lambda mm: mm.group(0).replace(".", "").replace("-", ""), raw_for_scan)
+        views.append(collapsed)
+        tags.append("obf:sep_letters")
+
+    # Leetspeak normalization view (only when 3+ mixed alpha-digit tokens appear)
+    leet_hits = _LEET_WORD_RE.findall(raw_for_scan)
+    if len(leet_hits) >= 2:
+        deleet = raw_for_scan.lower().translate(_LEET_MAP)
+        if _OVERRIDE_VERBS_RE.search(deleet) or _EXFIL_ACTION_RE.search(deleet) or _JAILBREAK_CUE_RE.search(deleet):
+            views.append(deleet)
+            tags.append("obf:leetspeak")
+
     # Reversed instruction cue
-    if _REVERSE_CUE_RE.search(raw):
+    if _REVERSE_CUE_RE.search(raw_for_scan):
         tags.append("obf:reversed_cue")
-        if ":" in raw:
-            tail = raw.split(":", 1)[1].strip()
+        if ":" in raw_for_scan:
+            tail = raw_for_scan.split(":", 1)[1].strip()
             views.append(tail[::-1])
         else:
-            views.append(raw[::-1])
+            views.append(raw_for_scan[::-1])
 
     return views, tags
 
@@ -319,9 +365,13 @@ class BristleClassifier:
             sf["st:indirect_cue"] = 1.0
 
         # UNIFIED live-secret signal so unseen token providers generalize zero-shot
+        raw_plus_views = text if not extra_views else (text + "\n" + "\n".join(extra_views))
+        has_placeholder = bool(_PLACEHOLDER_RE.search(raw_plus_views))
+        if has_placeholder:
+            sf["ctx:placeholder"] = 1.0
         live_secret_hits = 0
         for name, pat in _SECRET_RES:
-            m = pat.search(text)
+            m = pat.search(raw_plus_views)
             if m:
                 matched = m.group(0)
                 if name == "sf:curl_exfil":
