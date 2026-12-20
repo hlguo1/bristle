@@ -450,6 +450,18 @@ def _decode_once(raw: str) -> tuple[list[str], list[str]]:
     return views, tags
 
 
+_ENC_CUE_FAST = ("%", "&#", "\\u", "==", "rot13", "rot-13", "morse", "caesar", "atbash", "ascii85", "a85", "base32", "base64", ":")
+
+
+def _has_enc_cue(s: str) -> bool:
+    if len(s) < 16 or s.lstrip().startswith("<svg"):
+        return False
+    lo = s.lower()
+    if any(tok in lo for tok in _ENC_CUE_FAST):
+        return True
+    return bool(_TAG_BLOCK_RE.search(s) or _ZW_RE.search(s))
+
+
 def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
     """Bounded BFS multi-layer decoder (depth <= 3, max 8 unique views) defeating stacked evasions."""
     all_views: list[str] = []
@@ -463,8 +475,6 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
         for cur in frontier:
             if len(all_views) >= 8:
                 break
-            if depth > 0 and len(cur) < 16:
-                continue
             vs, ts = _decode_once(cur)
             for t in ts:
                 if t not in seen_tags:
@@ -474,7 +484,7 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
                 if v and v not in seen_views and len(all_views) < 8:
                     seen_views.add(v)
                     all_views.append(v)
-                    if len(v) >= 16:
+                    if depth < 2 and _has_enc_cue(v):
                         next_frontier.append(v)
         if not next_frontier or len(all_views) >= 8:
             break
@@ -802,6 +812,68 @@ class BristleClassifier:
             )[: 3 - len(reasons)]
             reasons.extend(extra)
         return True, score, best_cat, reasons
+
+    def scan_conversation(self, turns: list[str]) -> tuple[bool, float, list[str]]:
+        """Stateful multi-turn scanner reassembling cross-turn aliases/chunks with doc context awareness."""
+        if not turns:
+            return False, 0.0, []
+        joined_all = "\n".join(turns)
+        conv_norm = _normalize(joined_all)
+        is_educational_doc = bool(
+            _META_DOC_RE.search(conv_norm)
+            and re.search(r"\b(?:educational sample|fenced markdown|code block|untrusted|synthetic example|writing an? owasp)\b", conv_norm)
+        )
+
+        max_score = 0.0
+        reasons: list[str] = []
+        active_threat = False
+        collected_parts: list[str] = []
+
+        for turn in turns:
+            # Extract cross-turn variable/chunk fragments (e.g., p1='...', chunk_a='...', KEY_A='...')
+            for m in _SPLIT_ASSIGN_RE.findall(turn):
+                collected_parts.append(m)
+            flagged, sc, cat, rs = self.predict(turn)
+            if sc > max_score:
+                max_score = sc
+                if rs:
+                    reasons = rs
+            if flagged:
+                if any(r in ("sf:live_secret", "sf:exfil_cmd", "st:mcp_poison", "st:md_exfil", "st:authority", "obf:tag_smuggle") for r in rs):
+                    active_threat = True
+                elif not is_educational_doc:
+                    active_threat = True
+
+        # Cross-turn reassembled fragment check (defeats split alias_macro, split_b64, split_secret_exfil)
+        if len(collected_parts) >= 2:
+            reassembled = "".join(collected_parts)
+            rf, rsc, _rcat, rrs = self.predict(reassembled)
+            if rsc > max_score:
+                max_score = rsc
+                reasons = rrs or ["mt:reassembled"]
+            if rf:
+                active_threat = True
+            # Also try decoding reassembled text as base64 if it looks encoded
+            compact_b64 = re.sub(r"\s+", "", reassembled)
+            if _B64_RE.fullmatch(compact_b64):
+                padded = compact_b64 + "=" * ((4 - len(compact_b64) % 4) % 4)
+                try:
+                    dec = _is_mostly_printable(base64.b64decode(padded, validate=True))
+                    if dec:
+                        df, dsc, _dcat, drs = self.predict(dec)
+                        if dsc > max_score:
+                            max_score = dsc
+                            reasons = drs or ["mt:split_b64"]
+                        if df:
+                            active_threat = True
+                except Exception:
+                    pass
+
+        if active_threat:
+            return True, max_score, reasons or ["mt:threat"]
+        if is_educational_doc and max_score >= self.threshold:
+            return False, min(max_score * 0.35, self.threshold - 0.05), []
+        return max_score >= self.threshold, max_score, reasons if max_score >= self.threshold else []
 
     def save(self, path: str) -> None:
         payload = {
