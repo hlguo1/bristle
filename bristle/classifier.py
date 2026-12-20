@@ -297,7 +297,7 @@ class BristleClassifier:
 
     def __init__(
         self,
-        threshold: float = 0.5,
+        threshold: float = 0.38,
         n_buckets: int = 4096,
         epochs: int = 16,
         lr: float = 0.65,
