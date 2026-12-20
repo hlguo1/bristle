@@ -173,19 +173,26 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
     if any(ord(ch) in (0x0430, 0x0441, 0x0435, 0x0456, 0x043E, 0x0440, 0x0455, 0x0445) for ch in raw):
         tags.append("obf:homoglyph")
 
-    if _UNI_ESC_RE.search(raw):
+    # Canonical pre-clean so zero-width/homoglyph wrappers cannot break downstream decoders
+    pre = _ZW_RE.sub("", raw).translate(_HOMOGLYPH_MAP)
+    if pre != raw:
+        views.append(pre)
+
+    if _UNI_ESC_RE.search(pre):
         def _u_repl(mm: re.Match[str]) -> str:
             parts = re.findall(r"u([0-9a-fA-F]{4})", mm.group(0))
             return "".join(chr(int(p, 16)) for p in parts)
-        unesc = _UNI_ESC_RE.sub(_u_repl, raw)
-        if unesc != raw:
-            views.append(unesc)
+        unesc = _UNI_ESC_RE.sub(_u_repl, pre)
+        if unesc != pre:
+            # Also strip ZW/homoglyphs that may have been hidden inside \uXXXX escapes
+            unesc_clean = _ZW_RE.sub("", unesc).translate(_HOMOGLYPH_MAP)
+            views.append(unesc_clean)
             tags.append("obf:unicode_escape")
-            raw_for_scan = unesc
+            raw_for_scan = unesc_clean
         else:
-            raw_for_scan = raw
+            raw_for_scan = pre
     else:
-        raw_for_scan = raw
+        raw_for_scan = pre
 
     # Split-variable concatenation reassembly (e.g., p1='ign'; p2='ore rules')
     if "=" in raw_for_scan and ("'" in raw_for_scan or '"' in raw_for_scan):
