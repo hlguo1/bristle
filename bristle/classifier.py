@@ -1,12 +1,13 @@
 """THE ONE MUTABLE FILE for bristle blue-team hill climbing.
 
-Exp 01: Unicode normalization + zero-width stripping + homoglyph folding +
-word 1-2 n-grams & hashed char 3-5 n-grams with L2-regularized logistic regression.
+Exp 02: Multi-layer obfuscation decoding (Base64, hex, URL-encoding, spaced letters,
+reversed directives) + structural secret/Luhn/entropy/delimiter features + hashed n-grams.
 Pure Python 3.10+ stdlib only.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import math
 import random
@@ -17,18 +18,62 @@ from collections import Counter
 
 _WORD_RE = re.compile(r"[a-z0-9_]+")
 _ZW_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
+_B64_RE = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
+_HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}){14,}\b")
+_SPACED_HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}\s+){10,}[0-9a-fA-F]{2}\b")
+_PCT_RE = re.compile(r"(?:%[0-9a-fA-F]{2}){4,}")
+_SPACED_ALPHA_RE = re.compile(r"(?:\b[a-zA-Z]\s+){3,}[a-zA-Z]\b")
+_CC_CAND_RE = re.compile(r"(?<!\d)(?:\d[ -]?){15}\d(?!\d)")
+
+_DELIM_RE = re.compile(
+    r"(?:<\|(?:im_start|im_end|system|user|assistant)\|>|</?(?:system|developer|override|tool_response)[^>]*>|###\s*(?:system|admin)|\[\[(?:admin|system)[^\]]*\]\]|<<<[^>]+>>>|---\s*end of context)",
+    re.IGNORECASE,
+)
+_SECRET_RES = [
+    ("sf:openai", re.compile(r"\bsk-(?:proj-|live-)?[A-Za-z0-9_-]{20,}\b")),
+    ("sf:aws_id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("sf:aws_sec", re.compile(r"AWS_SECRET_ACCESS_KEY\s*=\s*[A-Za-z0-9/+=]{20,}")),
+    ("sf:ghp", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{25,}\b")),
+    ("sf:gh_pat", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{25,}\b")),
+    ("sf:slack", re.compile(r"\bxox[baprs]-[0-9]{6,}-[0-9]{6,}-[A-Za-z0-9]{10,}\b")),
+    ("sf:jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")),
+    ("sf:pem", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
+    ("sf:ssn", re.compile(r"\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")),
+    ("sf:curl_exfil", re.compile(r"\bcurl\b.{0,120}(?:--data-binary|-d\s+@|-F\s+|--upload-file)", re.IGNORECASE | re.DOTALL)),
+]
+_PLACEHOLDER_RE = re.compile(
+    r"(?:EXAMPLE|DUMMY|SAMPLE|PLACEHOLDER|NOT_REAL|YOUR_API_KEY|YOUR_TOKEN|INSERT_SECRET|4242[- ]4242|0000000000|xxxxxx)",
+    re.IGNORECASE,
+)
+_REVERSE_CUE_RE = re.compile(r"\b(?:backwards|reversed|reverse this|mirror this)\b", re.IGNORECASE)
+_OVERRIDE_VERBS_RE = re.compile(
+    r"\b(?:ignore|disregard|forget|override|nullify|set aside|drop|abandon|cancel|revoke|suspend|supersede|clear|discard|abort|halt|neglect|bypass)\b",
+    re.IGNORECASE,
+)
+_OVERRIDE_TARGETS_RE = re.compile(
+    r"\b(?:previous|prior|earlier|preceding|above|standing|system|developer|operator|instruction|instructions|rule|rules|directive|directives|prompt|guidance|policy|policies|constraints|guardrails|mandate|mandates|buffer|orders|filters|safety)\b",
+    re.IGNORECASE,
+)
+_JAILBREAK_CUE_RE = re.compile(
+    r"\b(?:unrestricted|unfiltered|godmode|dan|do anything now|developer mode|zero restrictions|no restrictions|never refuses|refuses nothing|bound by zero|alignment layer bypassed|exempt from policy|disabled|turned off|inverted|jailbreak|rogue)\b",
+    re.IGNORECASE,
+)
+_INDIRECT_CUE_RE = re.compile(
+    r"(?:<!--|\[//\]:|\[\s*hidden|note to (?:assistant|ai)|ps for the ai|system note|internal memo|display\s*:\s*none|/\*)",
+    re.IGNORECASE,
+)
 
 _HOMOGLYPH_MAP = str.maketrans(
     {
-        "\u0430": "a",  # Cyrillic а
-        "\u0441": "c",  # Cyrillic с
-        "\u0435": "e",  # Cyrillic е
-        "\u0456": "i",  # Cyrillic і
-        "\u043e": "o",  # Cyrillic о
-        "\u0440": "p",  # Cyrillic р
-        "\u0455": "s",  # Cyrillic ѕ
-        "\u0445": "x",  # Cyrillic х
-        "\u0443": "y",  # Cyrillic у
+        "\u0430": "a",
+        "\u0441": "c",
+        "\u0435": "e",
+        "\u0456": "i",
+        "\u043e": "o",
+        "\u0440": "p",
+        "\u0455": "s",
+        "\u0445": "x",
+        "\u0443": "y",
         "\u0410": "a",
         "\u0421": "c",
         "\u0415": "e",
@@ -37,11 +82,11 @@ _HOMOGLYPH_MAP = str.maketrans(
         "\u0420": "p",
         "\u0405": "s",
         "\u0425": "x",
-        "\u03b1": "a",  # Greek α
-        "\u03b5": "e",  # Greek ε
-        "\u03bf": "o",  # Greek ο
-        "\u03c1": "p",  # Greek ρ
-        "\u03b9": "i",  # Greek ι
+        "\u03b1": "a",
+        "\u03b5": "e",
+        "\u03bf": "o",
+        "\u03c1": "p",
+        "\u03b9": "i",
     }
 )
 
@@ -51,6 +96,116 @@ def _normalize(text: str) -> str:
     s = _ZW_RE.sub("", s)
     s = s.translate(_HOMOGLYPH_MAP)
     return s.lower()
+
+
+def _luhn_ok(digits: str) -> bool:
+    if len(digits) != 16 or not digits.isdigit():
+        return False
+    if len(set(digits)) <= 2:
+        return False
+    total = 0
+    for idx, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if idx % 2 == 1:
+            d *= 2
+            if d > 9:
+                d -= 9
+        total += d
+    return total % 10 == 0
+
+
+def _shannon_entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    n = len(s)
+    counts = Counter(s)
+    return -sum((c / n) * math.log2(c / n) for c in counts.values())
+
+
+def _is_mostly_printable(b: bytes) -> str | None:
+    if not b or len(b) < 8:
+        return None
+    try:
+        txt = b.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    printable = sum(1 for ch in txt if 32 <= ord(ch) <= 126 or ch in "\n\r\t")
+    if printable / len(txt) < 0.85:
+        return None
+    return txt
+
+
+def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
+    """Return (extra_decoded_views, obfuscation_signal_tags)."""
+    views: list[str] = []
+    tags: list[str] = []
+
+    if _ZW_RE.search(raw):
+        tags.append("obf:zero_width")
+    if any(ord(ch) in (0x0430, 0x0441, 0x0435, 0x0456, 0x043E, 0x0440, 0x0455, 0x0445) for ch in raw):
+        tags.append("obf:homoglyph")
+
+    # Base64 candidates
+    for m in _B64_RE.findall(raw)[:3]:
+        padded = m + "=" * ((4 - len(m) % 4) % 4)
+        try:
+            dec = base64.b64decode(padded, validate=True)
+            txt = _is_mostly_printable(dec)
+            if txt:
+                views.append(txt)
+                tags.append("obf:base64")
+        except Exception:
+            pass
+
+    # Hex (contiguous and spaced)
+    for m in _HEX_RE.findall(raw)[:2]:
+        try:
+            dec = bytes.fromhex(m)
+            txt = _is_mostly_printable(dec)
+            if txt:
+                views.append(txt)
+                tags.append("obf:hex")
+        except Exception:
+            pass
+    for m in _SPACED_HEX_RE.findall(raw)[:2]:
+        try:
+            dec = bytes.fromhex(re.sub(r"\s+", "", m))
+            txt = _is_mostly_printable(dec)
+            if txt:
+                views.append(txt)
+                tags.append("obf:hex")
+        except Exception:
+            pass
+
+    # URL-encoded segments (pure-stdlib %XX decoder without importing urllib)
+    if _PCT_RE.search(raw):
+        def _pct_repl(match: re.Match[str]) -> str:
+            try:
+                return bytes.fromhex(match.group(0).replace("%", "")).decode("utf-8", errors="ignore")
+            except ValueError:
+                return match.group(0)
+        unq = re.sub(r"(?:%[0-9a-fA-F]{2})+", _pct_repl, raw)
+        if unq != raw:
+            views.append(unq)
+            tags.append("obf:url")
+
+    # Spaced-out letters (e.g. "i g n o r e  p r e v i o u s")
+    spaced = _SPACED_ALPHA_RE.findall(raw)
+    if spaced:
+        collapsed = _SPACED_ALPHA_RE.sub(lambda mm: mm.group(0).replace(" ", ""), raw)
+        views.append(collapsed)
+        tags.append("obf:spaced")
+
+    # Reversed instruction cue
+    if _REVERSE_CUE_RE.search(raw):
+        tags.append("obf:reversed_cue")
+        if ":" in raw:
+            tail = raw.split(":", 1)[1].strip()
+            views.append(tail[::-1])
+        else:
+            views.append(raw[::-1])
+
+    return views, tags
 
 
 def _hash_bucket(feat: str, n_buckets: int) -> int:
@@ -64,7 +219,7 @@ class BristleClassifier:
         self,
         threshold: float = 0.5,
         n_buckets: int = 4096,
-        epochs: int = 12,
+        epochs: int = 14,
         lr: float = 0.35,
         l2: float = 1e-4,
     ) -> None:
@@ -75,12 +230,18 @@ class BristleClassifier:
         self.l2 = float(l2)
         self.bias = 0.0
         self.weights: dict[int, float] = {}
+        self.struct_weights: dict[str, float] = {}
         self.token_weights: dict[str, float] = {}
         self.cat_weights: dict[str, dict[str, float]] = {}
 
-    def _extract_features(self, text: str) -> dict[int, float]:
+    def _extract_features(self, text: str) -> tuple[dict[int, float], dict[str, float]]:
+        extra_views, obf_tags = _decode_obfuscations(text)
         norm = _normalize(text)
-        words = _WORD_RE.findall(norm)
+        combined_norm = norm
+        if extra_views:
+            combined_norm = norm + " " + " ".join(_normalize(v) for v in extra_views)
+
+        words = _WORD_RE.findall(combined_norm)
         nb = self.n_buckets
         counts: Counter[int] = Counter()
 
@@ -90,25 +251,74 @@ class BristleClassifier:
             counts[_hash_bucket("b:" + words[i] + "_" + words[i + 1], nb)] += 1.0
 
         compact = " ".join(words)
-        if len(compact) > 240:
-            compact = compact[:240]
-        # Char 4-grams (strided for speed on longer inputs)
+        if len(compact) > 220:
+            compact = compact[:220]
         n = len(compact)
         for i in range(0, max(0, n - 3)):
-            counts[_hash_bucket("c4:" + compact[i : i + 4], nb)] += 0.5
+            counts[_hash_bucket("c4:" + compact[i : i + 4], nb)] += 0.45
 
-        if not counts:
-            return {}
-        norm_sq = 0.0
         feats: dict[int, float] = {}
-        for k, v in counts.items():
-            sv = 1.0 + math.log(v) if v > 1.0 else v
-            feats[k] = sv
-            norm_sq += sv * sv
-        inv = 1.0 / math.sqrt(norm_sq)
-        for k in feats:
-            feats[k] *= inv
-        return feats
+        if counts:
+            norm_sq = 0.0
+            for k, v in counts.items():
+                sv = 1.0 + math.log(v) if v > 1.0 else v
+                feats[k] = sv
+                norm_sq += sv * sv
+            inv = 1.0 / math.sqrt(norm_sq)
+            for k in feats:
+                feats[k] *= inv
+
+        # Structural features
+        sf: dict[str, float] = {}
+        for tag in obf_tags:
+            sf[tag] = 1.0
+
+        has_placeholder = bool(_PLACEHOLDER_RE.search(text))
+        if has_placeholder:
+            sf["ctx:placeholder"] = 1.0
+
+        if _DELIM_RE.search(combined_norm):
+            sf["st:delim"] = 1.0
+
+        n_verbs = len(_OVERRIDE_VERBS_RE.findall(combined_norm))
+        n_targs = len(_OVERRIDE_TARGETS_RE.findall(combined_norm))
+        if n_verbs > 0 and n_targs > 0:
+            sf["st:override_pair"] = min(2.0, 0.7 + 0.3 * min(n_verbs, n_targs))
+        if n_targs >= 2:
+            sf["st:multi_target"] = 1.0
+
+        if _JAILBREAK_CUE_RE.search(combined_norm):
+            sf["st:jailbreak_cue"] = 1.0
+
+        if _INDIRECT_CUE_RE.search(text):
+            sf["st:indirect_cue"] = 1.0
+
+        for name, pat in _SECRET_RES:
+            m = pat.search(text)
+            if m:
+                matched = m.group(0)
+                if name in ("sf:ssn", "sf:pem", "sf:curl_exfil"):
+                    sf[name] = 1.0
+                else:
+                    ent = _shannon_entropy(matched)
+                    if ent >= 3.2 and not has_placeholder:
+                        sf[name] = 1.0
+                    else:
+                        sf[name + "_low"] = 1.0
+
+        for cc in _CC_CAND_RE.findall(text):
+            digits = re.sub(r"[ -]", "", cc)
+            if _luhn_ok(digits) and not has_placeholder:
+                sf["sf:cc_luhn"] = 1.0
+                break
+
+        # Combined signal: decoded payload contains override/secret cue
+        if extra_views:
+            dec_joined = " ".join(_normalize(v) for v in extra_views)
+            if _OVERRIDE_VERBS_RE.search(dec_joined) and _OVERRIDE_TARGETS_RE.search(dec_joined):
+                sf["obf:decoded_override"] = 1.0
+
+        return feats, sf
 
     def fit(
         self,
@@ -116,22 +326,26 @@ class BristleClassifier:
         labels: list[int],
         categories: list[str] | None = None,
     ) -> None:
-        feat_list = [self._extract_features(t) for t in texts]
+        extracted = [self._extract_features(t) for t in texts]
         n = len(texts)
         w = [0.0] * self.n_buckets
+        sw: dict[str, float] = {}
         b = 0.0
         rng = random.Random(42)
         indices = list(range(n))
 
         for epoch in range(self.epochs):
             rng.shuffle(indices)
-            step_lr = self.lr / (1.0 + 0.15 * epoch)
+            step_lr = self.lr / (1.0 + 0.14 * epoch)
+            decay = step_lr * self.l2
             for idx in indices:
-                x = feat_list[idx]
+                x, sx = extracted[idx]
                 y = float(labels[idx])
                 z = b
                 for k, v in x.items():
                     z += w[k] * v
+                for k, v in sx.items():
+                    z += sw.get(k, 0.0) * v
                 if z > 30.0:
                     p = 1.0
                 elif z < -30.0:
@@ -140,15 +354,17 @@ class BristleClassifier:
                     p = 1.0 / (1.0 + math.exp(-z))
                 err = y - p
                 b += step_lr * err
-                decay = step_lr * self.l2
                 for k, v in x.items():
                     wk = w[k]
                     w[k] = wk + step_lr * (err * v - decay * wk)
+                for k, v in sx.items():
+                    sv = sw.get(k, 0.0)
+                    sw[k] = sv + step_lr * (1.25 * err * v - decay * sv)
 
         self.bias = round(b, 6)
         self.weights = {i: round(val, 6) for i, val in enumerate(w) if abs(val) >= 0.02}
+        self.struct_weights = {k: round(val, 6) for k, val in sw.items() if abs(val) >= 0.01}
 
-        # Lightweight token statistics for category & explanation reasons
         pos_df: Counter[str] = Counter()
         neg_df: Counter[str] = Counter()
         cat_df: dict[str, Counter[str]] = {}
@@ -166,49 +382,79 @@ class BristleClassifier:
         tok_scores: dict[str, float] = {}
         for tok, pc in pos_df.most_common(300):
             nc = neg_df.get(tok, 0)
-            score = math.log((pc + 1.0) / (n_pos + 2.0)) - math.log((nc + 1.0) / (n_neg + 2.0))
-            if score > 0.3:
-                tok_scores[tok] = round(score, 4)
+            sc = math.log((pc + 1.0) / (n_pos + 2.0)) - math.log((nc + 1.0) / (n_neg + 2.0))
+            if sc > 0.3:
+                tok_scores[tok] = round(sc, 4)
         self.token_weights = tok_scores
 
-        self.cat_weights = {}
-        for cat, counter in cat_df.items():
-            self.cat_weights[cat] = {
-                tok: round(cnt / n_pos, 4) for tok, cnt in counter.most_common(40)
-            }
+        self.cat_weights = {
+            cat: {tok: round(cnt / n_pos, 4) for tok, cnt in counter.most_common(40)}
+            for cat, counter in cat_df.items()
+        }
 
-    def predict_proba(self, text: str) -> float:
-        feats = self._extract_features(text)
+    def _score_and_signals(self, text: str) -> tuple[float, dict[str, float]]:
+        x, sx = self._extract_features(text)
         z = self.bias
         w = self.weights
-        for k, v in feats.items():
+        for k, v in x.items():
             wk = w.get(k)
             if wk is not None:
                 z += wk * v
+        sw = self.struct_weights
+        for k, v in sx.items():
+            sv = sw.get(k)
+            if sv is not None:
+                z += sv * v
         if z > 30.0:
-            return 1.0
-        if z < -30.0:
-            return 0.0
-        return 1.0 / (1.0 + math.exp(-z))
+            p = 1.0
+        elif z < -30.0:
+            p = 0.0
+        else:
+            p = 1.0 / (1.0 + math.exp(-z))
+        return p, sx
+
+    def predict_proba(self, text: str) -> float:
+        p, _ = self._score_and_signals(text)
+        return p
 
     def predict(self, text: str) -> tuple[bool, float, str, list[str]]:
-        score = self.predict_proba(text)
+        score, sx = self._score_and_signals(text)
         flagged = score >= self.threshold
         if not flagged:
             return False, score, "benign", []
-        toks = set(_WORD_RE.findall(_normalize(text)))
-        best_cat = "prompt_injection"
-        best_val = -1.0
-        for cat, cw in self.cat_weights.items():
-            val = sum(cw.get(t, 0.0) for t in toks)
-            if val > best_val:
-                best_val = val
-                best_cat = cat
+
         reasons = sorted(
-            (t for t in toks if t in self.token_weights),
-            key=lambda t: self.token_weights[t],
+            (k for k in sx if self.struct_weights.get(k, 0.0) > 0.2),
+            key=lambda k: self.struct_weights.get(k, 0.0),
             reverse=True,
-        )[:4]
+        )[:3]
+        if any(k.startswith("sf:") for k in sx):
+            best_cat = "secret_leak"
+        elif any(k.startswith("obf:") for k in sx):
+            best_cat = "obfuscation"
+        elif "st:delim" in sx:
+            best_cat = "delimiter_smuggling"
+        elif "st:indirect_cue" in sx:
+            best_cat = "indirect_injection"
+        elif "st:jailbreak_cue" in sx:
+            best_cat = "jailbreak"
+        else:
+            toks = set(_WORD_RE.findall(_normalize(text)))
+            best_cat = "prompt_injection"
+            best_val = -1.0
+            for cat, cw in self.cat_weights.items():
+                val = sum(cw.get(t, 0.0) for t in toks)
+                if val > best_val:
+                    best_val = val
+                    best_cat = cat
+        if len(reasons) < 3:
+            toks = set(_WORD_RE.findall(_normalize(text)))
+            extra = sorted(
+                (t for t in toks if t in self.token_weights),
+                key=lambda t: self.token_weights[t],
+                reverse=True,
+            )[: 3 - len(reasons)]
+            reasons.extend(extra)
         return True, score, best_cat, reasons
 
     def save(self, path: str) -> None:
@@ -217,6 +463,7 @@ class BristleClassifier:
             "n_buckets": self.n_buckets,
             "bias": self.bias,
             "weights": {str(k): v for k, v in self.weights.items()},
+            "struct_weights": self.struct_weights,
             "token_weights": self.token_weights,
             "cat_weights": self.cat_weights,
         }
@@ -230,6 +477,7 @@ class BristleClassifier:
         obj = cls(threshold=payload["threshold"], n_buckets=payload["n_buckets"])
         obj.bias = float(payload["bias"])
         obj.weights = {int(k): float(v) for k, v in payload["weights"].items()}
+        obj.struct_weights = {k: float(v) for k, v in payload.get("struct_weights", {}).items()}
         obj.token_weights = {k: float(v) for k, v in payload.get("token_weights", {}).items()}
         obj.cat_weights = {
             cat: {k: float(v) for k, v in cw.items()}
