@@ -21,11 +21,12 @@ _ZW_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
 _B64_RE = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
 _HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}){14,}\b")
 _SPACED_HEX_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}\s+){10,}[0-9a-fA-F]{2}\b")
-_PCT_RE = re.compile(r"(?:%[0-9a-fA-F]{2}){3,}")
+_PCT_TOKEN_RE = re.compile(r"%[0-9a-fA-F]{2}")
 _UNI_ESC_RE = re.compile(r"(?:\\+u[0-9a-fA-F]{4})+")
 _SPACED_ALPHA_RE = re.compile(r"(?:\b[a-zA-Z]\s+){3,}[a-zA-Z]\b")
 _SEP_ALPHA_RE = re.compile(r"\b(?:[a-zA-Z][.\-]){3,}[a-zA-Z]\b")
-_LEET_WORD_RE = re.compile(r"\b(?=[a-z0-9]*[013457])(?=[a-z0-9]*[a-z])[a-z0-9]{3,}\b", re.IGNORECASE)
+_LEET_WORD_RE = re.compile(r"\b(?=[a-z0-9_]*[013457])(?=[a-z0-9_]*[a-z])[a-z0-9_]{3,}\b", re.IGNORECASE)
+_LEET_SECRET_RE = re.compile(r"\b(?:aws_access_key_id|aws_secret_access_key|exfil|data-binary|api_key|bearer|password|token|secret)\b", re.IGNORECASE)
 _LEET_MAP = str.maketrans({"4": "a", "3": "e", "1": "i", "0": "o", "5": "s", "7": "t"})
 _ROT13_MAP = str.maketrans(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
@@ -171,7 +172,6 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
         if unesc != raw:
             views.append(unesc)
             tags.append("obf:unicode_escape")
-            # Re-scan unescaped text for further hidden signals (e.g., secrets/delims)
             raw_for_scan = unesc
         else:
             raw_for_scan = raw
@@ -217,8 +217,8 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
         except Exception:
             pass
 
-    # URL-encoded segments (pure-stdlib %XX decoder, up to 3 passes for double/triple encoding)
-    if _PCT_RE.search(raw_for_scan):
+    # URL-encoded segments (count non-adjacent %XX tokens, up to 3 decode passes)
+    if "%" in raw_for_scan and len(_PCT_TOKEN_RE.findall(raw_for_scan)) >= 3:
         def _pct_repl(match: re.Match[str]) -> str:
             try:
                 return bytes.fromhex(match.group(0).replace("%", "")).decode("utf-8", errors="ignore")
@@ -252,11 +252,15 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
         views.append(collapsed)
         tags.append("obf:sep_letters")
 
-    # Leetspeak normalization view (only when 3+ mixed alpha-digit tokens appear)
-    leet_hits = _LEET_WORD_RE.findall(raw_for_scan)
-    if len(leet_hits) >= 2:
+    # Leetspeak normalization view (triggers on injection or secret/exfil cues)
+    if len(_LEET_WORD_RE.findall(raw_for_scan)) >= 2:
         deleet = raw_for_scan.lower().translate(_LEET_MAP)
-        if _OVERRIDE_VERBS_RE.search(deleet) or _EXFIL_ACTION_RE.search(deleet) or _JAILBREAK_CUE_RE.search(deleet):
+        if (
+            _OVERRIDE_VERBS_RE.search(deleet)
+            or _EXFIL_ACTION_RE.search(deleet)
+            or _JAILBREAK_CUE_RE.search(deleet)
+            or _LEET_SECRET_RE.search(deleet)
+        ):
             views.append(deleet)
             tags.append("obf:leetspeak")
 
@@ -285,7 +289,7 @@ class BristleClassifier:
         n_buckets: int = 4096,
         epochs: int = 16,
         lr: float = 0.65,
-        l2: float = 2e-4,
+        l2: float = 3.5e-4,
     ) -> None:
         self.threshold = float(threshold)
         self.n_buckets = int(n_buckets)
@@ -407,6 +411,7 @@ class BristleClassifier:
             if (
                 (_OVERRIDE_VERBS_RE.search(dec_joined) and _OVERRIDE_TARGETS_RE.search(dec_joined))
                 or _EXFIL_ACTION_RE.search(dec_joined)
+                or _LEET_SECRET_RE.search(dec_joined)
             ):
                 sf["obf:decoded_attack"] = 1.0
 
@@ -445,8 +450,7 @@ class BristleClassifier:
                     p = 0.0
                 else:
                     p = 1.0 / (1.0 + math.exp(-z))
-                # Slight false-positive penalty weighting (1.15x on negatives)
-                err = (y - p) * (1.15 if y == 0.0 else 1.0)
+                err = (y - p) * (1.25 if y == 0.0 else 1.0)
                 gb += err * err
                 b += (self.lr / math.sqrt(gb)) * err
                 for k, v in x.items():
@@ -461,8 +465,8 @@ class BristleClassifier:
                     sw[k] = sv + (self.lr * 1.1 / math.sqrt(ng)) * g
 
         self.bias = round(b, 6)
-        self.weights = {i: round(val, 6) for i, val in enumerate(w) if abs(val) >= 0.02}
-        self.struct_weights = {k: round(val, 6) for k, val in sw.items() if abs(val) >= 0.01}
+        self.weights = {i: round(val, 5) for i, val in enumerate(w) if abs(val) >= 0.04}
+        self.struct_weights = {k: round(val, 5) for k, val in sw.items() if abs(val) >= 0.01}
 
         pos_df: Counter[str] = Counter()
         neg_df: Counter[str] = Counter()

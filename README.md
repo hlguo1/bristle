@@ -2,9 +2,9 @@
 
 Sub-millisecond CPU prompt-injection & secret-leak classifier hardened by **red-vs-blue co-evolution**.
 
-- **Zero external runtime dependencies** — pure Python 3.10+ stdlib. Runs anywhere on a MacBook Air in `<1ms` per message with zero GPU.
+- **Zero external runtime dependencies** — pure Python 3.10+ stdlib. Runs anywhere on a MacBook Air in `~0.5ms–1.1ms` per message with zero GPU.
 - **Karpathy-style autoresearch harness** — edit one file (`bristle/classifier.py`), verify against the frozen AST-guarded evaluator (`bristle/eval.py`), keep or revert.
-- **Red-vs-blue adversarial loop** — `bristle/redteam.py` mutates attack seeds (homoglyphs, zero-width chars, nested encodings, indirect smuggling, benign sandwiches) to discover live bypasses and grow `data/redteam_suite.jsonl`.
+- **Red-vs-blue adversarial loop** — `bristle/redteam.py` mutates attack seeds (homoglyphs, zero-width chars, nested encodings, Unicode escapes, ROT13, leetspeak, indirect smuggling, benign sandwiches) to discover live bypasses and grow `data/redteam_suite.jsonl`.
 
 ## Quickstart
 
@@ -23,19 +23,23 @@ python3 -m unittest discover -s tests -v
 python3 -m bristle.eval --strict
 
 # Run a red-team attack round against the current champion
-python3 -m bristle.redteam --round 1
+python3 -m bristle.redteam --round 2
 ```
 
-## Baseline Benchmark (`v0_word_nb`)
+## Round-1 Results (`v0_word_nb` → `e6_clean_l2_neg_cal`)
 
-| Split | Composite | F1 | ROC-AUC | Recall@3%FPR | FPR |
-|---|---:|---:|---:|---:|---:|
-| **DEV** | `0.5169` | `0.8876` | `0.9618` | `0.6786` | `0.1471` |
-| **HOLDOUT** | `0.5993` | `0.9139` | `0.9869` | `0.8770` | `0.1397` |
+| Metric | Baseline (`v0_word_nb`) | Round-1 Champion (`e6_clean_l2_neg_cal`) | Delta |
+|---|---:|---:|---:|
+| **DEV Composite** | `0.5169` | **`0.9692`** | `+0.4523` |
+| **DEV F1 / FPR** | `0.8876` / `14.71%` | **`0.9673` / `0.37%`** | `-14.34 pts FPR` |
+| **HOLDOUT Composite** | `0.5993` | **`0.9801`** | `+0.3808` |
+| **HOLDOUT F1 / FPR** | `0.9139` / `13.97%` | **`0.9759` / `1.10%`** | `-12.87 pts FPR` |
+| **Red-Team R1 Suite (30 bypasses vs `exp03`)** | — | **`30/30 (100.0%)`** | fixed all R1 misses |
+| **Fresh Red-Team R2 Probes (84)** | `0.5833` (R1 vs `exp03`) | **`0.9524` (80/84)** | `+36.91 pts` |
+| **Model Size** | `69.6 KB` | **`63.2 KB`** | `-6.4 KB` |
+| **CPU Latency (`p50` / `p95`)** | `0.025ms` / `0.060ms` | **`0.560ms` / `1.127ms`** | `< 2.0ms cap` |
 
-- Train time: `0.019s` (cap: `15.0s`)
-- Model size: `69.6 KB` (cap: `2048.0 KB`)
-- CPU latency: `p50=0.0245ms`, `p95=0.0601ms` (cap: `2.0ms`)
+See `LEADERBOARD.md`, `results.tsv`, and `redteam_log.tsv` for the full experiment log (including discarded `exp05`).
 
 ## Repository Layout
 - `bristle/classifier.py` — **THE ONE MUTABLE FILE** (blue-team classifier)
@@ -49,7 +53,7 @@ python3 -m bristle.redteam --round 1
 
 ## Keep Hill-Climbing Overnight
 Point any coding agent (Claude Code, Codex, Gemini CLI, etc.) at `PROGRAM.md`:
-> "Read `PROGRAM.md` and run 10 keep-or-revert experiments editing only `bristle/classifier.py`, alternating with `python3 -m bristle.redteam` rounds. Commit every kept improvement on a new branch and open a PR."
+> "Read `PROGRAM.md` and run 10 keep-or-revert experiments editing only `bristle/classifier.py`, alternating with `python3 -m bristle.redteam` rounds. Close the remaining 4/8 homoglyph bypasses and push DEV `prompt_injection` above 0.90 while keeping `p95_ms <= 2.0` and `holdout fpr <= 0.02`."
 
 ## License
 MIT

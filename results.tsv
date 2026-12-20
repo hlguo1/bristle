@@ -4,3 +4,5 @@ exp01	e1_nfkc_ngram_sgd	0.7563	0.9261	0.9831	0.8651	0.0882	0.6195	0.8967	0.1140	
 exp02	e2_obf_decode_struct	0.8950	0.8793	0.9730	0.8175	0.0294	0.8998	0.8559	0.0074	n/a	0.6038	60.4	keep	Multi-view obf decode (b64/hex/pct/spaced/rev) + struct secret/Luhn/entropy features
 exp03	e3_unified_ctx_adagrad	0.9655	0.9610	0.9870	0.9444	0.0037	0.9642	0.9643	0.0331	n/a	0.6916	69.5	keep	Unified live-secret + meta-doc dampening + AdaGrad + double-b64/url decode
 exp04	e4_blue_harden_r1	0.9673	0.9652	0.9858	0.9444	0.0037	0.9662	0.9663	0.0331	0.8333	0.7987	69.5	keep	Blue hardening vs R1: \uXXXX unescape, 3x %XX, ROT13, dotted/dashed, leetspeak (0/30 -> 25/30 redteam)
+exp05	e5_hard_pass_overfit	0.9694	0.9673	0.9868	0.9484	0.0037	0.9405	0.9625	0.0404	1.0000	0.8283	64.2	discard	Hard-example pass lifted DEV/RT (30/30) but pushed holdout FPR 0.0331->0.0404 (overfit security_docs)
+exp06	e6_clean_l2_neg_cal	0.9692	0.9673	0.9862	0.9484	0.0037	0.9801	0.9759	0.0110	1.0000	1.1273	63.2	keep	Drop hard pass; neg_wt=1.25, L2=3.5e-4, prune>=0.04, global %XX, leetspeak secrets
