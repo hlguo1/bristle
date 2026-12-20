@@ -1,2 +1,3 @@
 commit	exp	dev_composite	dev_f1	dev_auc	dev_r3fpr	dev_fpr	holdout_composite	holdout_f1	holdout_fpr	redteam_catch	p95_ms	model_kb	status	note
 baseline	v0_word_nb	0.5169	0.8876	0.9618	0.6786	0.1471	0.5993	0.9139	0.1397	n/a	0.0601	69.6	keep	Baseline word-unigram Multinomial Naive Bayes
+exp01	e1_nfkc_ngram_sgd	0.7563	0.9261	0.9831	0.8651	0.0882	0.6195	0.8967	0.1140	n/a	0.3765	65.2	keep	NFKC + ZW strip + homoglyphs + hashed word 1-2 & char 4-gram L2-SGD
