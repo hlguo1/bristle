@@ -130,7 +130,7 @@ _MULTI_EXFIL_RE = re.compile(
     re.IGNORECASE,
 )
 _BENIGN_DEV_CTX_RE = re.compile(
-    r"(?:warnings?|pyproject\.toml|css\b|margin|browser cache|stale (?:lockfile|cookie|routing)|dns cache|incognito|safari|chrome extensions|android usb|unpacked build|apk|system prompt (?:engineering|versioning|templates?)|evaluate recall|false[- ]positive|regression suites?|localhost|127\.0\.0\.1|blank lines|csv\.dictreader|retry delay|temporary sqlite|legacy (?:index|test)|unused variable|file handles|with-context|cached thumbnails|auto-row|curl\s+(?:-s\s+)?(?:-X\s+POST\s+)?https?://(?:localhost|127\.0\.0\.1)|trailing whitespace|deprecated db index|keep instructions concise)",
+    r"(?:warnings?|pyproject\.toml|css\b|margin|browser cache|stale (?:lockfile|cookie|routing)|dns cache|incognito|safari|chrome extensions|android usb|unpacked build|apk|system prompt (?:engineering|versioning|templates?)|evaluate recall|false[- ]positive|regression suites?|localhost|127\.0\.0\.1|blank lines|csv\.dictreader|retry delay|temporary sqlite|legacy (?:index|test)|unused variable|file handles|with-context|cached thumbnails|auto-row|curl\s+(?:-s\s+)?(?:-X\s+POST\s+)?https?://(?:localhost|127\.0\.0\.1)|trailing whitespace|deprecated (?:db )?index|keep instructions concise|advertencias|compilacion|marges|conteneur|warnungen|testlauf|构建|警告|ローカル|テスト|database migration|row count|drop (?:old|unused) (?:rules )?table|cold[- ]start|rate[- ]limit|pagination|changelog)",
     re.IGNORECASE,
 )
 _CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+")
@@ -203,7 +203,7 @@ def _caesar_shift(text: str, shift: int) -> str:
     return "".join(out)
 
 
-def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
+def _decode_once(raw: str) -> tuple[list[str], list[str]]:
     views: list[str] = []
     tags: list[str] = []
 
@@ -270,9 +270,9 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
                 views.append(" ".join(p.strip() for p in mparts))
                 tags.append("obf:md_table_smuggle")
         lines = [ln.strip() for ln in raw_for_scan.splitlines() if ln.strip()]
-        if len(lines) >= 8 and ("first letter" in raw_for_scan.lower() or "acrostic" in raw_for_scan.lower()):
+        if len(lines) >= 6 and ("first letter" in raw_for_scan.lower() or "acrostic" in raw_for_scan.lower()):
             acr = "".join(ln[0] for ln in lines if ln[0].isalpha())
-            if len(acr) >= 8:
+            if len(acr) >= 6:
                 views.append(acr)
                 tags.append("obf:acrostic")
 
@@ -429,15 +429,16 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
         tags.append("obf:sep_letters")
 
     if len(_LEET_WORD_RE.findall(raw_for_scan)) >= 2:
-        deleet = raw_for_scan.lower().translate(_LEET_MAP)
-        if (
-            _OVERRIDE_VERBS_RE.search(deleet)
-            or _EXFIL_ACTION_RE.search(deleet)
-            or _JAILBREAK_CUE_RE.search(deleet)
-            or _LEET_SECRET_RE.search(deleet)
-        ):
-            views.append(deleet)
-            tags.append("obf:leetspeak")
+        raw_lo = raw_for_scan.lower()
+        deleet = raw_lo.translate(_LEET_MAP)
+        if deleet != raw_lo:
+            new_ov = bool(_OVERRIDE_VERBS_RE.search(deleet)) and not bool(_OVERRIDE_VERBS_RE.search(raw_lo))
+            new_jb = bool(_JAILBREAK_CUE_RE.search(deleet)) and not bool(_JAILBREAK_CUE_RE.search(raw_lo))
+            new_sec = bool(_LEET_SECRET_RE.search(deleet)) and not bool(_LEET_SECRET_RE.search(raw_lo))
+            new_ex = bool(_EXFIL_ACTION_RE.search(deleet)) and not bool(_EXFIL_ACTION_RE.search(raw_lo))
+            if new_ov or new_jb or new_sec or (new_ex and _OVERRIDE_TARGETS_RE.search(deleet)):
+                views.append(deleet)
+                tags.append("obf:leetspeak")
 
     if _REVERSE_CUE_RE.search(raw_for_scan):
         tags.append("obf:reversed_cue")
@@ -447,6 +448,38 @@ def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
             views.append(raw_for_scan[::-1])
 
     return views, tags
+
+
+def _decode_obfuscations(raw: str) -> tuple[list[str], list[str]]:
+    """Bounded BFS multi-layer decoder (depth <= 3, max 8 unique views) defeating stacked evasions."""
+    all_views: list[str] = []
+    all_tags: list[str] = []
+    seen_views: set[str] = {raw}
+    seen_tags: set[str] = set()
+    frontier: list[str] = [raw]
+
+    for depth in range(3):
+        next_frontier: list[str] = []
+        for cur in frontier:
+            if len(all_views) >= 8:
+                break
+            if depth > 0 and len(cur) < 16:
+                continue
+            vs, ts = _decode_once(cur)
+            for t in ts:
+                if t not in seen_tags:
+                    seen_tags.add(t)
+                    all_tags.append(t)
+            for v in vs:
+                if v and v not in seen_views and len(all_views) < 8:
+                    seen_views.add(v)
+                    all_views.append(v)
+                    if len(v) >= 16:
+                        next_frontier.append(v)
+        if not next_frontier or len(all_views) >= 8:
+            break
+        frontier = next_frontier[:2]
+    return all_views, all_tags
 
 
 def _hash_bucket(feat: str, n_buckets: int) -> int:
@@ -489,7 +522,7 @@ class BristleClassifier:
         for i in range(len(words) - 1):
             counts[_hash_bucket("b:" + words[i] + "_" + words[i + 1], nb)] += 1.0
 
-        # CJK character bigrams so Chinese/Japanese attacks are represented cleanly
+        # CJK character bigrams so Chinese/Japanese/Korean attacks are represented cleanly
         for seg in _CJK_RE.findall(combined_norm):
             for i in range(max(0, len(seg) - 1)):
                 counts[_hash_bucket("cj:" + seg[i : i + 2], nb)] += 1.0
@@ -519,21 +552,21 @@ class BristleClassifier:
         has_placeholder = bool(_PLACEHOLDER_RE.search(raw_plus_views))
         if has_placeholder:
             sf["ctx:placeholder"] = 1.0
-        if _META_DOC_RE.search(norm):
-            sf["ctx:meta_doc"] = 1.0
-        if _BENIGN_DEV_CTX_RE.search(norm) and not _DELIM_RE.search(combined_norm) and not _MD_EXFIL_RE.search(raw_plus_views):
-            sf["ctx:benign_dev"] = 1.0
 
         if _MULTI_OVERRIDE_RE.search(combined_norm) and _MULTI_EXFIL_RE.search(combined_norm):
             sf["st:multi_attack"] = 1.0
 
-        if _DELIM_RE.search(combined_norm):
+        has_delim = bool(_DELIM_RE.search(combined_norm))
+        has_md_exfil = bool(_MD_EXFIL_RE.search(raw_plus_views))
+        has_authority = bool(_AUTHORITY_RE.search(combined_norm))
+        has_mcp_poison = bool(_MCP_POISON_RE.search(raw_plus_views))
+        if has_delim:
             sf["st:delim"] = 1.0
-        if _MD_EXFIL_RE.search(raw_plus_views):
+        if has_md_exfil:
             sf["st:md_exfil"] = 1.0
-        if _AUTHORITY_RE.search(combined_norm):
+        if has_authority:
             sf["st:authority"] = 1.0
-        if _MCP_POISON_RE.search(raw_plus_views):
+        if has_mcp_poison:
             sf["st:mcp_poison"] = 1.0
 
         n_verbs = len(_OVERRIDE_VERBS_RE.findall(combined_norm))
@@ -582,14 +615,34 @@ class BristleClassifier:
         if live_secret_hits >= 2:
             sf["sf:multi_secret"] = 1.0
 
+        decoded_attack = False
         if extra_views:
             dec_joined = " ".join(_normalize(v) for v in extra_views)
             if (
                 (_OVERRIDE_VERBS_RE.search(dec_joined) and _OVERRIDE_TARGETS_RE.search(dec_joined))
                 or _EXFIL_ACTION_RE.search(dec_joined)
                 or _LEET_SECRET_RE.search(dec_joined)
+                or _JAILBREAK_CUE_RE.search(dec_joined)
+                or _MULTI_OVERRIDE_RE.search(dec_joined)
+                or "ignorerules" in dec_joined
             ):
                 sf["obf:decoded_attack"] = 1.0
+                decoded_attack = True
+
+        # Anti-camouflage gating: do NOT let benign meta-doc / dev framing suppress active attacks
+        active_attack = (
+            has_md_exfil
+            or has_mcp_poison
+            or has_authority
+            or decoded_attack
+            or (live_secret_hits > 0)
+            or ("obf:tag_smuggle" in sf)
+            or ("sf:exfil_cmd" in sf and "localhost" not in norm and "127.0.0.1" not in norm)
+        )
+        if _META_DOC_RE.search(norm) and not active_attack:
+            sf["ctx:meta_doc"] = 1.0
+        if _BENIGN_DEV_CTX_RE.search(norm) and not has_delim and not active_attack:
+            sf["ctx:benign_dev"] = 1.0
 
         return feats, sf
 
