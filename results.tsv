@@ -2,3 +2,4 @@ commit	exp	dev_composite	dev_f1	dev_auc	dev_r3fpr	dev_fpr	holdout_composite	hold
 baseline	v0_word_nb	0.5169	0.8876	0.9618	0.6786	0.1471	0.5993	0.9139	0.1397	n/a	0.0601	69.6	keep	Baseline word-unigram Multinomial Naive Bayes
 exp01	e1_nfkc_ngram_sgd	0.7563	0.9261	0.9831	0.8651	0.0882	0.6195	0.8967	0.1140	n/a	0.3765	65.2	keep	NFKC + ZW strip + homoglyphs + hashed word 1-2 & char 4-gram L2-SGD
 exp02	e2_obf_decode_struct	0.8950	0.8793	0.9730	0.8175	0.0294	0.8998	0.8559	0.0074	n/a	0.6038	60.4	keep	Multi-view obf decode (b64/hex/pct/spaced/rev) + struct secret/Luhn/entropy features
+exp03	e3_unified_ctx_adagrad	0.9655	0.9610	0.9870	0.9444	0.0037	0.9642	0.9643	0.0331	n/a	0.6916	69.5	keep	Unified live-secret + meta-doc dampening + AdaGrad + double-b64/url decode
