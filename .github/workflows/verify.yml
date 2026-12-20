@@ -18,3 +18,5 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: Run frozen evaluator (strict)
         run: python3 -m bristle.eval --strict
+      - name: Run v3 Red-Blue Arena (strict)
+        run: python3 -m bristle.arena --strict

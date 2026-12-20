@@ -1,0 +1,2 @@
+commit	exp	frontier_rating	r_at_05pct	r_at_01pct	wild_fpr	evasion_survival	mean_q	fp_mine_survival	mt_f1	mt_fpr	p95_ms	status	note
+v3_base	v3_base_r2_champ	359.50	0.6000	0.6000	0.1000	0.0000	3.30	0.5000	0.9231	0.1667	1.5508	keep	v2 champion (c553d88) exposed on v3 Arena: 0/20 live evasion survival, 100/100 prompt_eng FP, 0 0x0p+0scii85/html_ent/tag_smuggle, 50 0.000000P-mine
