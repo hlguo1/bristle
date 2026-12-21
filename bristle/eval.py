@@ -35,11 +35,19 @@ _FORBIDDEN_IMPORTS = {
     "bristle.adversary",
     "bristle.multiturn",
     "bristle.arena",
+    "bristle.external_eval",
+    "bristle.ablations",
+    "bristle.calibration",
+    "bristle.survival",
     "dataset",
     "redteam",
     "adversary",
     "multiturn",
     "arena",
+    "external_eval",
+    "ablations",
+    "calibration",
+    "survival",
     "eval",
     "urllib",
     "http",
@@ -50,7 +58,31 @@ _FORBIDDEN_IMPORTS = {
 }
 
 _FORBIDDEN_CALLS = {"eval", "exec", "__import__", "compile"}
-_FORBIDDEN_PATH_SUBSTRS = ("redteam_suite", "arena_bypasses", "dataset.py", "holdout", "bristle/eval", "multiturn.py", "adversary.py")
+_FORBIDDEN_PATH_SUBSTRS = (
+    "redteam_suite",
+    "arena_bypasses",
+    "dataset.py",
+    "holdout",
+    "bristle/eval",
+    "multiturn.py",
+    "adversary.py",
+    "benchmarks_cache",
+    "paper/",
+    "external_eval.py",
+)
+
+_FORBIDDEN_REL_MODS = {
+    "dataset",
+    "eval",
+    "redteam",
+    "adversary",
+    "multiturn",
+    "arena",
+    "external_eval",
+    "ablations",
+    "calibration",
+    "survival",
+}
 
 
 def check_ast_guard(classifier_path: Path | None = None) -> list[str]:
@@ -82,10 +114,10 @@ def check_ast_guard(classifier_path: Path | None = None) -> list[str]:
             if any(mod == f or mod.startswith(f + ".") for f in _FORBIDDEN_IMPORTS):
                 violations.append(f"Forbidden from-import: {mod}")
             if node.level > 0:
-                if mod in {"dataset", "eval", "redteam", "adversary", "multiturn", "arena"}:
+                if mod in _FORBIDDEN_REL_MODS:
                     violations.append(f"Forbidden relative import: .{mod}")
                 for alias in node.names:
-                    if alias.name in {"dataset", "eval", "redteam", "adversary", "multiturn", "arena"}:
+                    if alias.name in _FORBIDDEN_REL_MODS:
                         violations.append(f"Forbidden relative import name: .{alias.name}")
         elif isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in _FORBIDDEN_CALLS:

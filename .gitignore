@@ -8,3 +8,4 @@ build/
 *.tmp
 *.bak
 .DS_Store
+benchmarks_cache/

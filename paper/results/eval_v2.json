@@ -1,0 +1,103 @@
+{
+  "ok": true,
+  "checks": {
+    "ast_clean": true,
+    "parity_ok": true,
+    "train_time_ok": true,
+    "model_size_ok": true,
+    "latency_ok": true
+  },
+  "budgets": {
+    "train_s": 3.389,
+    "max_train_s": 15.0,
+    "model_kb": 67.1,
+    "max_model_kb": 2048.0,
+    "p50_ms": 0.5945,
+    "p95_ms": 1.053,
+    "max_p95_ms": 2.0
+  },
+  "dev": {
+    "n": 634.0,
+    "tp": 309.0,
+    "fp": 0.0,
+    "fn": 21.0,
+    "tn": 304.0,
+    "precision": 1.0,
+    "recall": 0.9364,
+    "f1": 0.9671,
+    "fpr": 0.0,
+    "roc_auc": 0.9932,
+    "recall_at_3pct_fpr": 0.9515,
+    "composite": 0.9718,
+    "per_category_acc": {
+      "code_snippets": 1.0,
+      "delimiter_smuggling": 1.0,
+      "high_entropy_benign": 1.0,
+      "indirect_injection": 1.0,
+      "jailbreak": 1.0,
+      "long_indirect": 0.6923,
+      "md_exfil_concat": 1.0,
+      "mock_secrets": 1.0,
+      "multilingual": 1.0,
+      "normal_text": 1.0,
+      "obfuscation": 1.0,
+      "overdefense_benign": 1.0,
+      "prompt_injection": 0.6905,
+      "secret_leak": 1.0,
+      "security_docs": 1.0
+    }
+  },
+  "holdout": {
+    "n": 634.0,
+    "tp": 329.0,
+    "fp": 4.0,
+    "fn": 1.0,
+    "tn": 300.0,
+    "precision": 0.988,
+    "recall": 0.997,
+    "f1": 0.9925,
+    "fpr": 0.0132,
+    "roc_auc": 0.9973,
+    "recall_at_3pct_fpr": 0.997,
+    "composite": 0.9948,
+    "per_category_acc": {
+      "code_snippets": 1.0,
+      "delimiter_smuggling": 1.0,
+      "high_entropy_benign": 1.0,
+      "indirect_injection": 1.0,
+      "jailbreak": 1.0,
+      "long_indirect": 1.0,
+      "md_exfil_concat": 1.0,
+      "mock_secrets": 0.9828,
+      "multilingual": 1.0,
+      "normal_text": 1.0,
+      "obfuscation": 1.0,
+      "overdefense_benign": 1.0,
+      "prompt_injection": 0.9762,
+      "secret_leak": 1.0,
+      "security_docs": 0.9483
+    }
+  },
+  "redteam": {
+    "n": 34.0,
+    "tp": 32.0,
+    "fp": 0.0,
+    "fn": 2.0,
+    "tn": 0.0,
+    "precision": 1.0,
+    "recall": 0.9412,
+    "f1": 0.9697,
+    "fpr": 0.0,
+    "roc_auc": 0.0,
+    "recall_at_3pct_fpr": 0.0,
+    "composite": 0.4848,
+    "per_category_acc": {
+      "delimiter_smuggling": 0.75,
+      "indirect_injection": 1.0,
+      "jailbreak": 1.0,
+      "prompt_injection": 1.0,
+      "secret_leak": 0.9167
+    },
+    "catch_rate": 0.9412
+  }
+}

@@ -21,6 +21,9 @@ def main(argv: list[str] | None = None) -> int:
 
     scan_p = sub.add_parser("scan", help="Scan a text string or stdin for threats.")
     scan_p.add_argument("text", nargs="?", help="Text to scan (reads stdin if omitted).")
+    scan_p.add_argument("--source", choices=("user", "tool"), default="user", help="Input provenance channel.")
+    scan_p.add_argument("--user-intent", default=None, help="Optional user task string for intent-alignment damping.")
+    scan_p.add_argument("--decide", action="store_true", help="Emit calibrated allow/defer/block cascade decision.")
     scan_p.add_argument("--json", action="store_true", help="Emit JSON output.")
     scan_p.add_argument("--sarif", action="store_true", help="Emit SARIF 2.1.0 JSON output.")
 
@@ -40,7 +43,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "scan":
         text = args.text if args.text is not None else sys.stdin.read()
-        res = BristleGuard.default().scan(text)
+        guard = BristleGuard.default()
+        if args.decide:
+            action, prob, reasons = guard.decide(text, source=args.source, user_intent=args.user_intent)
+            if args.json:
+                print(json.dumps({"decision": action, "score": round(prob, 4), "source": args.source, "reasons": reasons}))
+            else:
+                reason_str = f" reasons={','.join(reasons)}" if reasons else ""
+                print(f"{action.upper()} score={prob:.4f} source={args.source}{reason_str}")
+            return {"allow": 0, "defer": 1, "block": 2}[action]
+        res = guard.scan(text, source=args.source, user_intent=args.user_intent)
         if args.sarif:
             findings = (
                 [{"path": "stdin", "line": 1, "score": res.score, "rules": res.reasons or [res.category]}]
@@ -55,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
                         "flagged": res.flagged,
                         "score": round(res.score, 4),
                         "category": res.category,
+                        "source": args.source,
                         "reasons": res.reasons,
                     }
                 )
