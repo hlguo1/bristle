@@ -9,6 +9,7 @@ import sys
 from bristle import BristleGuard
 from bristle.hooks import run_hook_payload, scan_diff
 from bristle.redact import redact
+from bristle.sarif import findings_to_sarif
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -21,6 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     scan_p = sub.add_parser("scan", help="Scan a text string or stdin for threats.")
     scan_p.add_argument("text", nargs="?", help="Text to scan (reads stdin if omitted).")
     scan_p.add_argument("--json", action="store_true", help="Emit JSON output.")
+    scan_p.add_argument("--sarif", action="store_true", help="Emit SARIF 2.1.0 JSON output.")
 
     red_p = sub.add_parser("redact", help="Redact live secrets and Luhn-valid cards from text or stdin.")
     red_p.add_argument("text", nargs="?", help="Text to redact (reads stdin if omitted).")
@@ -33,12 +35,20 @@ def main(argv: list[str] | None = None) -> int:
     diff_p.add_argument("paths", nargs="*", help="Optional file paths to scan instead of git diff.")
     diff_p.add_argument("--staged", action="store_true", help="Scan staged git diff.")
     diff_p.add_argument("--json", action="store_true", help="Emit JSON output.")
+    diff_p.add_argument("--sarif", action="store_true", help="Emit SARIF 2.1.0 JSON output.")
 
     args = parser.parse_args(argv)
     if args.command == "scan":
         text = args.text if args.text is not None else sys.stdin.read()
         res = BristleGuard.default().scan(text)
-        if args.json:
+        if args.sarif:
+            findings = (
+                [{"path": "stdin", "line": 1, "score": res.score, "rules": res.reasons or [res.category]}]
+                if res.flagged
+                else []
+            )
+            print(json.dumps(findings_to_sarif(findings), indent=2))
+        elif args.json:
             print(
                 json.dumps(
                     {
@@ -82,7 +92,20 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "diff":
         report = scan_diff(paths=args.paths or None, staged=args.staged)
-        if args.json:
+        if args.sarif:
+            sarif_items = []
+            for f in report["findings"]:
+                loc = str(f["location"])
+                if ":" in loc and loc.rsplit(":", 1)[1].isdigit():
+                    path_s, line_s = loc.rsplit(":", 1)
+                    line_n = int(line_s)
+                else:
+                    path_s, line_n = loc, 1
+                sarif_items.append(
+                    {"path": path_s, "line": line_n, "score": f["score"], "rules": f["reasons"] or [f["category"]]}
+                )
+            print(json.dumps(findings_to_sarif(sarif_items), indent=2))
+        elif args.json:
             print(json.dumps(report, indent=2))
         else:
             print(f"bristle diff | scanned_lines={report['scanned_lines']} findings={len(report['findings'])}")

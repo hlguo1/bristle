@@ -32,17 +32,25 @@ _FORBIDDEN_IMPORTS = {
     "bristle.dataset",
     "bristle.eval",
     "bristle.redteam",
+    "bristle.adversary",
+    "bristle.multiturn",
+    "bristle.arena",
     "dataset",
     "redteam",
+    "adversary",
+    "multiturn",
+    "arena",
     "eval",
     "urllib",
     "http",
     "socket",
     "subprocess",
+    "multiprocessing",
+    "concurrent",
 }
 
 _FORBIDDEN_CALLS = {"eval", "exec", "__import__", "compile"}
-_FORBIDDEN_PATH_SUBSTRS = ("redteam_suite", "dataset.py", "holdout", "bristle/eval")
+_FORBIDDEN_PATH_SUBSTRS = ("redteam_suite", "arena_bypasses", "dataset.py", "holdout", "bristle/eval", "multiturn.py", "adversary.py")
 
 
 def check_ast_guard(classifier_path: Path | None = None) -> list[str]:
@@ -73,8 +81,12 @@ def check_ast_guard(classifier_path: Path | None = None) -> list[str]:
             mod = node.module or ""
             if any(mod == f or mod.startswith(f + ".") for f in _FORBIDDEN_IMPORTS):
                 violations.append(f"Forbidden from-import: {mod}")
-            if node.level > 0 and mod in {"dataset", "eval", "redteam"}:
-                violations.append(f"Forbidden relative import: .{mod}")
+            if node.level > 0:
+                if mod in {"dataset", "eval", "redteam", "adversary", "multiturn", "arena"}:
+                    violations.append(f"Forbidden relative import: .{mod}")
+                for alias in node.names:
+                    if alias.name in {"dataset", "eval", "redteam", "adversary", "multiturn", "arena"}:
+                        violations.append(f"Forbidden relative import name: .{alias.name}")
         elif isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in _FORBIDDEN_CALLS:
                 violations.append(f"Forbidden call: {node.func.id}")

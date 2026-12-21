@@ -11,3 +11,6 @@ r2_exp01	r2_chunk_mcp_md_concat	0.8521	0.9424	0.9866	0.9121	0.0625	0.9745	0.9759
 r2_exp02	r2_multi_overdef_cal	0.9696	0.9639	0.9933	0.9485	0.0000	0.9917	0.9863	0.0132	1.0000	0.9958	67.0	keep	NFKD diacritics + CJK bigrams + multilingual cues + InjecGuard benign-dev ctx (DEV FPR 0.00%, HO 0.9917)
 r2_exp03	r2_preclean_decode_order	0.9697	0.9639	0.9937	0.9485	0.0000	0.9924	0.9879	0.0132	0.9706	1.1401	66.9	keep	Strip ZW/homoglyphs BEFORE recursive decoders (HO 0.9924, R4 adaptive 89/90=98.89%)
 r2_exp04	r2_thresh_cal_038	0.9714	0.9671	0.9937	0.9485	0.0000	0.9947	0.9925	0.0132	0.9706	1.2504	66.9	keep	Threshold=0.38 calibration leveraging 0% DEV FPR (HO 0.9947, rec 99.70%, prec 98.80%)
+ed3a011	r3_exp02_bfs_anticamo	0.9727	n/a	n/a	n/a	0.0000	0.9947	n/a	0.0132	0.9412	1.3915	67.0	keep	BFS multi-layer decoder + new-cue leetspeak fix raised long_indirect 0.6923->0.7308
+e14c473	r3_exp03_stateful_mt_fast	0.9715	0.9671	0.9921	0.9515	0.0000	0.9948	0.9925	0.0132	0.9412	1.1989	67.0	keep	v2 HOLDOUT record 0.9948, p95 cut 1.39->1.20ms
+fed550f	r4_exp04_utf8_caesar_stack	0.9717	0.9671	0.9928	0.9515	0.0000	0.9948	0.9925	0.0132	0.9412	1.0834	67.0	keep	UTF-8 printable, explicit Caesar, HTML-after-unicode, slice join, stacked obf scaling + ASCII fast-path (DEV AUC 0.9921->0.9928, p95 1.20->1.08ms, Arena 728.88/1000)

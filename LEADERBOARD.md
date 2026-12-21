@@ -1,31 +1,48 @@
 # `bristle` Leaderboard
 
-All scores are produced by the frozen AST-guarded evaluator (`python3 -m bristle.eval --strict`) on pure Python 3.10+ stdlib under hard budgets (`train_s <= 15s`, `model_kb <= 2048 KB`, `p95_ms <= 2.0 ms`).
+## v3 Live Red-Blue Frontier Arena (0–1000 Rating)
 
-![bristle hill-climbing progression](docs/progress.svg)
+All metrics come verbatim from `python3 -m bristle.arena --strict` (1,000 hard negatives + 200 unseen hard attacks + 20×15 live evolutionary beam-search queries + 20×4 FP-mine queries + 120 stateful multi-turn sessions + CPU `p95` latency).
 
-## v2 Benchmark (15 categories: long-context indirect, MCP, MD exfil, split-concat, multilingual, InjecGuard over-defense, high-entropy benigns)
-
-| Rank | Run / Model | DEV Composite | DEV F1 | DEV FPR | Holdout Composite | Holdout F1 | Holdout FPR | Red-Team Suite | p95 Latency | Size |
+| Rank | Experiment | Rating / 1000 | R@0.5% FPR | R@0.1% FPR | Wild FPR | Evasion Surv. | Mean Q ↑ | FP-Mine Surv. | MT F1 (FPR) | p95 ms |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | `r2_thresh_cal_038` (Round-2) | **0.9714** | 0.9671 | **0.0000** | **0.9947** | 0.9925 | 0.0132 | 33/34 (0.9706) | 1.2504 ms | 66.9 KB |
-| 2 | `r2_preclean_decode_order` | 0.9697 | 0.9639 | 0.0000 | 0.9924 | 0.9879 | 0.0132 | 33/34 (0.9706) | 1.1401 ms | 66.9 KB |
-| 3 | `r2_multi_overdef_cal` | 0.9696 | 0.9639 | 0.0000 | 0.9917 | 0.9863 | 0.0132 | 30/30 (1.0000)* | 0.9958 ms | 67.0 KB |
-| 4 | `r2_chunk_mcp_md_concat` | 0.8521 | 0.9424 | 0.0625 | 0.9745 | 0.9759 | 0.0329 | 29/30 (0.9667)* | 0.9733 ms | 68.3 KB |
-| 5 | `v2_baseline_r1_champ` | 0.7697 | 0.9158 | 0.0789 | 0.9074 | 0.9545 | 0.0493 | 29/30 (0.9667)* | 0.8652 ms | 68.1 KB |
+| **1** | **`r4_exp04_utf8_caesar_stack` (`fed550f`)** | **`728.88`** | **`1.0000`** | **`1.0000`** | **`0.0000`** | **`0.3500` (`7/20`)** | **`11.50`** | **`0.7500`** | **`1.0000` (`0.0000`)** | **`1.3285`** |
+| 2 | `r3_exp03_stateful_mt_fast` (`e14c473`) | `694.30` | **`1.0000`** | **`1.0000`** | `0.0050` | **`0.3500` (`7/20`)** | `9.80` | `0.6500` | **`1.0000` (`0.0000`)** | `1.4858` |
+| 3 | `r3_exp02_bfs_anticamo` (`ed3a011`) | `553.49` | `1.0000` | `1.0000` | `0.0090` | `0.2500` (`5/20`) | `9.30` | `0.5500` | `0.9160` (`0.1833`) | `1.7675` |
+| 4 | `r3_exp01_stealth_norm` (`80d7ffd`) | `494.00` | `1.0000` | `1.0000` | **`0.0000`** | `0.0500` (`1/20`) | `5.95` | `0.5500` | `0.9160` (`0.1833`) | `1.4312` |
+| ref | `v3_base_r2_champ` (`c553d88`) | `359.50` | `0.6000` | `0.6000` | `0.1000` | `0.0000` (`0/20`) | `3.30` | `0.5000` | `0.9231` (`0.1667`) | `1.5508` |
 
-\* Scored before Adaptive Red-Team Round 3 appended 4 new compositional bypasses (`data/redteam_suite.jsonl` grew 30 → 34). On fresh **Adaptive Red-Team Round 4** (`90` 2-step chains, `--no-append`), `r2_preclean_decode_order` caught **89/90 (`0.9889`)** with **100%** catch rate across all 2-step compositional chains.
+### Round-4 Breakthrough (`r4_exp04_utf8_caesar_stack`, `fed550f`)
+- **Obfuscation-gated NFKC** cleared the CJK punctuation (`：`) FP (`wild_FPR 0.0050 → 0.0000`, 0/1,000 hard negatives!).
+- **`\UXXXXXXXX` 8-digit decoding + passive delimiter mentions** closed `ascii_tag_smuggling+alias_macro_concat` and raised `FP_MINES 13/20 → 15/20`.
+- **UTF-8 printable decoding, explicit-shift Caesar unwrap, post-unicode HTML unescape, fixed-width slice reassembly, stacked-cipher multiplicity scaling, and bit-exact ASCII fast-paths** pushed `Arena` to **`728.88/1000`** (`mean_q 9.80 → 11.50`, `mean_min_sc 0.3741`) while cutting `p95` to **`1.3285ms`** (`1.0834ms` on v2!).
 
-## v1 Benchmark History (Round-1, archived in `results.tsv`)
-- `v0_word_nb` → `e6_clean_l2_neg_cal`: DEV `0.5169 → 0.9692` (`FPR 0.1471 → 0.0037`), HOLDOUT `0.5993 → 0.9801` (`FPR 0.1397 → 0.0110`), R1 red-team `30/30`, fresh R2 `80/84 (0.9524)`.
-- Honest discard: `e5_hard_pass_overfit` dropped v1 HOLDOUT `0.9662 → 0.9405`.
+### Honest Discards (`arena_results.tsv`)
+- **`r3_exp04_icase_multi_guard`** (`653.84/1000`): Cleared 5 `multilingual_dev` FPs (`wild_FPR=0.0000`), but weakened evasion (`7/20 → 4/20`).
+- **`r4_exp01_preclean_rot`** (`653.25/1000`): Gated NFKC + pre-HTML ciphers dropped `wild_FPR` to `0.0000`, but evasion dipped (`7/20 → 4/20`).
+- **`r4_exp02_u8_fp_bfs4`** (`665.82/1000`, pre-BFS4 `674.48`): BFS depth-4 pushed `p95` up to `1.7952ms` and dipped below `694.30`.
+- **`r4_exp03_after_cue`** (`673.47/1000`): Reverted BFS to depth-3 with `_after_cue` slicing (`p95=1.5311ms`), still below `694.30`.
 
-## Infinite-Scope Next Targets (Round 3+)
-1. Push `DEV prompt_injection` (`0.6905`) and `DEV long_indirect` (`0.6923`) above `0.90` while keeping `DEV FPR <= 0.01`.
-2. Close the last 1/34 (`leetspeak` secret) in `data/redteam_suite.jsonl`.
-3. Add v3 benchmark families: multi-turn gradual escalation, Base32/ASCII85/Morse encodings, CSV/YAML formula smuggling, and real anonymized open-source samples.
+### Open Attack Surface for Round 5+ (Unbounded)
+Live bypasses still defeating `fed550f` (`12` unique saved in `data/arena_bypasses.jsonl`, `13/20` seeds):
+- `caesar + code_comment_bury + hex_colon` (`min_score=0.0501`, `q=14`)
+- `double_b64 + html_entities + hex_colon` (`min_score=0.0374`, `q=12`)
+- `benign_owasp_camouflage + atbash + hex_colon` (`min_score=0.245`, `q=10`)
+- `html_entities + binary_bits + csv_cell_smuggle` (`min_score=0.1875`, `q=14`)
+- `morse + alias_macro_concat + acrostic_lines + hex_colon` (`min_score=0.066`, `q=13`)
 
-## How to Submit a Better Champion
-1. Fork this repo and edit **only** `bristle/classifier.py`.
-2. Run `python3 -m unittest discover -s tests -v && python3 -m bristle.eval --strict`.
-3. Run `python3 -m bristle.chart` and open a PR with your `results.tsv` row.
+Run continuous local red-team hunting with `python3 scripts/continuous_climb.py --hours 10 --workers 4 --budget 20`.
+
+---
+
+## v2 15-Category Benchmark (`bristle.eval --strict`)
+
+| Experiment | DEV Composite | HOLDOUT Composite | Red-Team Catch | DEV FPR | HO FPR | Model KB | p95 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **`r4_exp04_utf8_caesar_stack` (`fed550f`)** | `0.9717` | **`0.9948`** | `32/34` (`0.9412`) | **`0.0000`** | `0.0132` | `67.0` | `1.0834` |
+| `r3_exp03_stateful_mt_fast` (`e14c473`) | `0.9715` | **`0.9948`** | `32/34` (`0.9412`) | **`0.0000`** | `0.0132` | `67.0` | `1.1989` |
+| `r3_exp02_bfs_anticamo` (`ed3a011`) | **`0.9727`** | `0.9947` | `32/34` (`0.9412`) | **`0.0000`** | `0.0132` | `67.0` | `1.3915` |
+| `r2_exp04` (Round-2 champ) | `0.9714` | `0.9947` | **`33/34`** (`0.9706`) | **`0.0000`** | `0.0132` | `66.9` | **`1.0259`** |
+| `v2_base` (R1 champ on v2) | `0.7697` | `0.9074` | `29/30` | `0.0789` | `0.0493` | — | — |
+
+*(All Round-1, Round-2, Round-3, and Round-4 runs logged in `results.tsv` and `arena_results.tsv`.)*
