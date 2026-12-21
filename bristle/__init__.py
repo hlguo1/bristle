@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import Optional
 
 from bristle.classifier import BristleClassifier
+from bristle.redact import RedactResult, redact
 
-__all__ = ["BristleClassifier", "BristleGuard", "ScanResult", "scan"]
-__version__ = "0.1.0"
+__all__ = ["BristleClassifier", "BristleGuard", "RedactResult", "ScanResult", "redact", "scan"]
+__version__ = "0.2.0"
 
 
 @dataclass(frozen=True)

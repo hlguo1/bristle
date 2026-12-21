@@ -1,3 +1,5 @@
 round	blue_exp	tested	bypassed	new_bypasses_saved	catch_rate	notes
 1	exp03	84	35	30	0.5833	Exposed json_escape (10/10), leetspeak (8/9), rot13 (4/4), url_double (4/4), dashed_case (2/2), dotted_words (3/7), reversed (3/9)
 2	exp06	84	4	0	0.9524	Fresh R2 (--no-append): 13/14 mutators at 100% catch; only homoglyph had 4/8 bypasses (hook for Round 2)
+3	r2_exp02	90	4	4	0.9556	Adaptive 2-step chains: exposed ZW-before-decode bug (double_b64+zw, dotted+zw, leetspeak+zw, leetspeak)
+4	r2_exp03	90	1	0	0.9889	Fresh adaptive R4 (--no-append): 89/90 caught; all 2-step chains 100% caught (only 1 leetspeak miss)
