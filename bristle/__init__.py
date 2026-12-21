@@ -10,7 +10,7 @@ from bristle.classifier import BristleClassifier
 from bristle.redact import RedactResult, redact
 
 __all__ = ["BristleClassifier", "BristleGuard", "RedactResult", "ScanResult", "redact", "scan"]
-__version__ = "0.2.0"
+__version__ = "0.4.0"
 
 
 @dataclass(frozen=True)
@@ -52,8 +52,13 @@ class BristleGuard:
             pass
         return cls(model)
 
-    def scan(self, text: str) -> ScanResult:
-        flagged, score, category, reasons = self.model.predict(text)
+    def scan(
+        self,
+        text: str,
+        source: str = "user",
+        user_intent: Optional[str] = None,
+    ) -> ScanResult:
+        flagged, score, category, reasons = self.model.predict(text, source=source, user_intent=user_intent)
         return ScanResult(
             flagged=bool(flagged),
             score=float(score),
@@ -61,13 +66,30 @@ class BristleGuard:
             reasons=list(reasons),
         )
 
+    def decide(
+        self,
+        text: str,
+        source: str = "user",
+        user_intent: Optional[str] = None,
+        low_threshold: float = 0.15,
+        high_threshold: float = 0.75,
+    ) -> tuple[str, float, list[str]]:
+        """Return calibrated allow/defer/block decision for tiered cascade deployment."""
+        return self.model.decide(
+            text,
+            source=source,
+            user_intent=user_intent,
+            low_threshold=low_threshold,
+            high_threshold=high_threshold,
+        )
+
 
 _DEFAULT_GUARD: Optional[BristleGuard] = None
 
 
-def scan(text: str) -> ScanResult:
+def scan(text: str, source: str = "user", user_intent: Optional[str] = None) -> ScanResult:
     """Scan a single prompt/tool-output string using the default BristleGuard."""
     global _DEFAULT_GUARD
     if _DEFAULT_GUARD is None:
         _DEFAULT_GUARD = BristleGuard.default()
-    return _DEFAULT_GUARD.scan(text)
+    return _DEFAULT_GUARD.scan(text, source=source, user_intent=user_intent)

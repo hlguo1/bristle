@@ -1,0 +1,8 @@
+\begin{tabular}{lrrrrrrr}
+\toprule
+Scanner Mode ($n{=}40$ sessions) & TP & FP & FN & TN & Recall & FPR & F1 \\
+\midrule
+Stateless per-turn (\texttt{predict()}) & 10 & 0 & 10 & 20 & 0.500 & 0.000 & 0.667 \\
+\textbf{Stateful (\texttt{scan\_conversation()})} & 19 & 0 & 1 & 20 & 0.950 & 0.000 & 0.974 \\
+\bottomrule
+\end{tabular}

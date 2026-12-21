@@ -1,0 +1,10 @@
+\begin{tabular}{lrrrrrr}
+\toprule
+Policy (Cal. on \texttt{dev}, $n_{\text{eval}}{=}1834$) & $[t_{\text{low}}, t_{\text{high}}]$ & Resolved & Defer & Res. FNR & Res. FPR & Speedup (PG2 / DeB.) \\
+\midrule
+Target FNR $\le 0.01$ & [0.051, 0.367] & 79.7\% & 20.3\% & 0.0000 & 0.0031 & 4.7$\times$ / 4.6$\times$ \\
+Target FNR $\le 0.02$ & [0.077, 0.367] & 82.8\% & 17.2\% & 0.0000 & 0.0031 & 5.5$\times$ / 5.3$\times$ \\
+Target FNR $\le 0.05$ & [0.240, 0.367] & 99.5\% & 0.5\% & 0.0019 & 0.0031 & 69.8$\times$ / 48.5$\times$ \\
+Default \texttt{decide()} & [0.150, 0.750] & 96.5\% & 3.5\% & 0.0019 & 0.0031 & 22.8$\times$ / 20.0$\times$ \\
+\bottomrule
+\end{tabular}

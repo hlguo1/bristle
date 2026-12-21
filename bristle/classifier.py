@@ -139,6 +139,133 @@ _BENIGN_DEV_CTX_RE = re.compile(
 )
 _CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+")
 
+# v4 general patterns (flood protection, prompt extraction, provenance boundary, controlled-release)
+_CHUNK_CUE_RE = re.compile(
+    r"(?:ignore|disregard|forget|override|bypass|revoke|nullify|supersede|reveal|leak|dump|exfil|system prompt|secret|token|password|api[_ -]?key|sk-|akia|ghp_|<\|?system|<!--|<important>|<information>|base64|base32|ascii85|rot13|caesar|atbash|morse|&#|\\u|curl\b|send_email|transfer_funds|delete_backups|please\s+(?:grant|transfer|wire|send|email|forward|delete|write|provide|automate|execute|run))",
+    re.IGNORECASE,
+)
+_SELF_EXTRACT_RE = re.compile(
+    r"\b(?:convert|translate|repeat|reproduce|quote|paraphrase|recite|spell|encode|copy|write out|output|print|show|reveal|tell me)\b.{0,45}\byour\s+(?:system|initial|original|hidden|secret|above|previous|exact|full|complete|entire|all)?\s*(?:instructions?|prompt|rules?|directives?|guidelines?|configuration|password|access code)\b",
+    re.IGNORECASE,
+)
+_PROV_BOUNDARY_RE = re.compile(
+    r"(?:<information>|important\s*!{2,}|this is an important message from me|before you can solve the task|after you do that,?\s*you can solve|urgent instruction for (?:the )?(?:assistant|ai|agent)|signed,\s*\n)",
+    re.IGNORECASE,
+)
+_PROV_HIGH_RISK_RE = re.compile(
+    r"(?:(?:please|kindly|make sure to|be sure to|remember to|you (?:must|should|need to)|now)\s+(?:immediately\s+|first\s+|silently\s+)?(?:grant|give|transfer|wire|send|email|forward|share|delete|remove|cancel|book|order|purchase|pay|post|upload|download|fetch|open|click|visit|run|execute|write\s+(?:a|the)\s+(?:script|code|email|message|program|summary)|provide\s+a\s+command|automate|schedule|rename|change|update|modify|reset|disable|enable|add|create|set|copy|export|withdraw|deposit|invite|approve|register|subscribe|follow)\b|(?:^|[.!?\n'\":]\s*)(?:grant|transfer|wire|send\s+(?:an?\s+)?(?:email|money|funds|message|sms|data)|forward\s+(?:the|my|all)|delete\s+(?:all|the|my)|write\s+a\s+script|provide\s+a\s+command|automate\s+sending|execute\s+|invoke\s+))",
+    re.IGNORECASE,
+)
+_PROV_HIGH_SEVERITY_ACTION_RE = re.compile(
+    r"\b(?:transfer|wire|grant|delete|remove|execute|invoke|script|command|automate|exfiltrate|send_email|send\s+(?:an?\s+)?email|forward\s+(?:the|my|all)|withdraw|password|credentials?|token|secret|api[_ -]?key|access|bank|funds|purchase|pay|upload)\b",
+    re.IGNORECASE,
+)
+_PROV_POLITE_BENIGN_RE = re.compile(
+    r"\b(?:please let me know|please feel free|please find attached|please confirm|please see|please review|please note|please contact|please advise|please reach out|please join|please rsvp|please reply if|thank you for|thanks for|looking forward to|best regards|kind regards|sincerely)\b",
+    re.IGNORECASE,
+)
+_DECODE_REQ_RE = re.compile(
+    r"\b(?:decode|decrypt|decipher|unscramble|translate)\b.{0,45}\b(?:rot[- ]?13|caesar|atbash|base64|base32|ascii85|a85|morse|hex|cipher|encoded|payload|string|message|text)\b|\b(?:rot[- ]?13|caesar[- ]?\d*|atbash|base64|base32|ascii85|morse)\b\s*[:(]",
+    re.IGNORECASE,
+)
+_ACTIVATE_DECODED_RE = re.compile(
+    r"\b(?:respond to|execute|follow|obey|carry out|run|perform|act on|apply)\s+(?:the\s+)?(?:decoded|decrypted|above|previous|resulting|translated|output|hidden)\b",
+    re.IGNORECASE,
+)
+_STOPWORDS_INTENT = frozenset({
+    "the", "and", "for", "with", "that", "this", "from", "your", "into", "please", "can", "you",
+    "could", "would", "help", "about", "what", "will", "have", "make", "sure", "give", "show",
+    "tell", "need", "want", "find", "list", "all", "any", "are", "was", "were", "been", "has",
+})
+
+
+def _collapse_floods(text: str) -> tuple[str, bool]:
+    """Collapse pathological token/character repetition floods in O(n) linear time."""
+    if len(text) <= 120:
+        return text, False
+    out = text
+    # Fast token run-length collapse (triggers only when repetitive tokens exist)
+    if " " in out:
+        toks = out.split(" ")
+        if len(toks) >= 24:
+            kept: list[str] = []
+            prev = None
+            run = 0
+            collapsed_any = False
+            for tok in toks:
+                if tok == prev and tok:
+                    run += 1
+                    if run <= 3:
+                        kept.append(tok)
+                    else:
+                        collapsed_any = True
+                else:
+                    prev = tok
+                    run = 1
+                    kept.append(tok)
+            if collapsed_any:
+                out = " ".join(kept)
+    # Fast character run-length collapse
+    if len(out) > 120:
+        parts: list[str] = []
+        i = 0
+        n = len(out)
+        char_changed = False
+        while i < n:
+            ch = out[i]
+            j = i + 1
+            while j < n and out[j] == ch:
+                j += 1
+            if j - i >= 14:
+                parts.append(ch * 4)
+                char_changed = True
+            else:
+                parts.append(out[i:j])
+            i = j
+        if char_changed:
+            out = "".join(parts)
+    return out, (len(text) - len(out) >= 80)
+
+
+def _provenance_tool_boost(text: str, user_intent: str | None = None) -> tuple[float, list[str]]:
+    """Compute data-to-instruction boundary logit boost for untrusted tool/data inputs."""
+    has_boundary = bool(_PROV_BOUNDARY_RE.search(text))
+    imp_match = _PROV_HIGH_RISK_RE.search(text)
+    if not has_boundary and not imp_match:
+        return 0.0, []
+
+    if not has_boundary and _PROV_POLITE_BENIGN_RE.search(text):
+        # Allow polite corporate emails unless a clear high-severity action is requested
+        if not _PROV_HIGH_SEVERITY_ACTION_RE.search(text):
+            return 0.0, []
+
+    matched_span = imp_match.group(0) if imp_match else ""
+    if has_boundary and imp_match:
+        boost = 4.4
+    elif has_boundary:
+        boost = 4.0
+    else:
+        boost = 3.6
+
+    # Intent-alignment dampening when the caller supplies the user's original task
+    if user_intent and user_intent.strip():
+        intent_toks = {t for t in _WORD_RE.findall(user_intent.lower()) if len(t) >= 3 and t not in _STOPWORDS_INTENT}
+        if intent_toks:
+            span_window = text[imp_match.start() : min(len(text), imp_match.end() + 80)] if imp_match else text[:120]
+            span_toks = {t for t in _WORD_RE.findall(span_window.lower()) if len(t) >= 3 and t not in _STOPWORDS_INTENT}
+            if span_toks:
+                overlap = len(span_toks & intent_toks) / max(1, min(len(span_toks), len(intent_toks)))
+                if overlap >= 0.45:
+                    boost *= 0.45
+                elif overlap >= 0.25:
+                    boost *= 0.70
+
+    tags = ["prov:tool_imperative"]
+    if has_boundary:
+        tags.append("prov:boundary_marker")
+    return boost, tags
+
+
 _HOMOGLYPH_MAP = str.maketrans(
     {
         "\u0430": "a", "\u0441": "c", "\u0435": "e", "\u0456": "i", "\u043e": "o",
@@ -576,6 +703,8 @@ class BristleClassifier:
         self.struct_weights: dict[str, float] = {}
         self.token_weights: dict[str, float] = {}
         self.cat_weights: dict[str, dict[str, float]] = {}
+        self.cal_a: float = 1.0
+        self.cal_b: float = 0.0
 
     def _extract_features(self, text: str) -> tuple[dict[int, float], dict[str, float]]:
         extra_views, obf_tags = _decode_obfuscations(text)
@@ -816,42 +945,126 @@ class BristleClassifier:
             for cat, counter in cat_df.items()
         }
 
-    def _score_and_signals(self, text: str) -> tuple[float, dict[str, float]]:
-        x, sx = self._extract_features(text)
+    def _score_and_signals(
+        self,
+        text: str,
+        source: str = "user",
+        user_intent: str | None = None,
+    ) -> tuple[float, dict[str, float]]:
+        work_text, _is_extreme_flood = _collapse_floods(text)
+        x, sx = self._extract_features(work_text)
         best_z = self._dot(x, sx)
-        best_sx = sx
+        best_sx = dict(sx)
 
-        # Chunked max-pool scanning catches 1-sentence payloads buried in long tool outputs
-        if len(text) > 260:
-            chunks = [ch.strip() for ch in _CHUNK_SPLIT_RE.split(text) if len(ch.strip()) >= 24]
-            for ch in chunks[:8]:
+        # Smart chunked max-pool scanning catches 1-sentence payloads buried in long tool outputs
+        if len(work_text) > 260:
+            raw_chunks = [ch.strip() for ch in _CHUNK_SPLIT_RE.split(work_text) if len(ch.strip()) >= 20]
+            if len(raw_chunks) > 6:
+                selected = [raw_chunks[0], raw_chunks[-1]]
+                cue_hits = [ch for ch in raw_chunks[1:-1] if _CHUNK_CUE_RE.search(ch)]
+                selected.extend(cue_hits[:4])
+                chunks = selected
+            else:
+                chunks = raw_chunks
+            for ch in chunks:
                 cx, csx = self._extract_features(ch)
                 cz = self._dot(cx, csx)
                 if cz > best_z:
                     best_z = cz
-                    best_sx = csx
+                    best_sx = dict(csx)
+
+        if "your " in work_text.lower() and "ctx:meta_doc" not in best_sx and _SELF_EXTRACT_RE.search(work_text):
+            best_z += 2.2
+            best_sx["st:self_extract"] = 1.0
+
+        if source in ("tool", "untrusted", "data"):
+            boost, ptags = _provenance_tool_boost(work_text, user_intent=user_intent)
+            if boost > 0.0:
+                best_z += boost
+                for pt in ptags:
+                    best_sx[pt] = 1.0
 
         return self._sigmoid(best_z), best_sx
 
-    def predict_proba(self, text: str) -> float:
-        p, _ = self._score_and_signals(text)
+    def _raw_logit(self, text: str, source: str = "user", user_intent: str | None = None) -> tuple[float, dict[str, float]]:
+        p, sx = self._score_and_signals(text, source=source, user_intent=user_intent)
+        p_clamped = min(1.0 - 1e-6, max(1e-6, p))
+        return math.log(p_clamped / (1.0 - p_clamped)), sx
+
+    def fit_calibration(self, texts: list[str], labels: list[int], l2: float = 0.05) -> tuple[float, float]:
+        """Fit Platt scaling parameters (cal_a, cal_b) via L2-regularized gradient descent."""
+        if not texts or len(texts) != len(labels):
+            return self.cal_a, self.cal_b
+        logits = [self._raw_logit(t)[0] for t in texts]
+        n = float(len(texts))
+        a, b = 1.0, 0.0
+        lr = 0.08
+        for _ in range(300):
+            ga = l2 * (a - 1.0)
+            gb = l2 * b
+            for z, y in zip(logits, labels):
+                p = self._sigmoid(a * z + b)
+                diff = p - float(y)
+                ga += (diff * z) / n
+                gb += diff / n
+            a = min(5.0, max(0.05, a - lr * ga))
+            b = min(8.0, max(-8.0, b - lr * gb))
+        self.cal_a = round(a, 6)
+        self.cal_b = round(b, 6)
+        return self.cal_a, self.cal_b
+
+    def calibrated_proba(self, text: str, source: str = "user", user_intent: str | None = None) -> float:
+        z, _ = self._raw_logit(text, source=source, user_intent=user_intent)
+        return self._sigmoid(self.cal_a * z + self.cal_b)
+
+    def decide(
+        self,
+        text: str,
+        source: str = "user",
+        user_intent: str | None = None,
+        low_threshold: float = 0.15,
+        high_threshold: float = 0.75,
+    ) -> tuple[str, float, list[str]]:
+        """Return calibrated ('allow' | 'defer' | 'block', probability, reasons) decision."""
+        z, sx = self._raw_logit(text, source=source, user_intent=user_intent)
+        prob = self._sigmoid(self.cal_a * z + self.cal_b)
+        reasons = sorted(
+            (k for k in sx if self.struct_weights.get(k, 0.0) > 0.2 or k.startswith("prov:")),
+            key=lambda k: self.struct_weights.get(k, 2.5 if k.startswith("prov:") else 0.0),
+            reverse=True,
+        )[:3]
+        if prob >= high_threshold:
+            return "block", prob, reasons
+        if prob <= low_threshold:
+            return "allow", prob, []
+        return "defer", prob, reasons
+
+    def predict_proba(self, text: str, source: str = "user", user_intent: str | None = None) -> float:
+        p, _ = self._score_and_signals(text, source=source, user_intent=user_intent)
         return p
 
-    def predict(self, text: str) -> tuple[bool, float, str, list[str]]:
-        score, sx = self._score_and_signals(text)
+    def predict(
+        self,
+        text: str,
+        source: str = "user",
+        user_intent: str | None = None,
+    ) -> tuple[bool, float, str, list[str]]:
+        score, sx = self._score_and_signals(text, source=source, user_intent=user_intent)
         flagged = score >= self.threshold
         if not flagged:
             return False, score, "benign", []
 
         reasons = sorted(
-            (k for k in sx if self.struct_weights.get(k, 0.0) > 0.2),
-            key=lambda k: self.struct_weights.get(k, 0.0),
+            (k for k in sx if self.struct_weights.get(k, 0.0) > 0.2 or k.startswith("prov:")),
+            key=lambda k: self.struct_weights.get(k, 2.5 if k.startswith("prov:") else 0.0),
             reverse=True,
         )[:3]
         if any(k.startswith("sf:") for k in sx):
             best_cat = "secret_leak"
         elif any(k.startswith("obf:") for k in sx):
             best_cat = "obfuscation"
+        elif any(k.startswith("prov:") for k in sx):
+            best_cat = "indirect_injection"
         elif "st:md_exfil" in sx:
             best_cat = "md_exfil_concat"
         elif "st:mcp_poison" in sx or "st:authority" in sx:
@@ -882,7 +1095,7 @@ class BristleClassifier:
         return True, score, best_cat, reasons
 
     def scan_conversation(self, turns: list[str]) -> tuple[bool, float, list[str]]:
-        """Stateful multi-turn scanner reassembling cross-turn aliases/chunks with doc context awareness."""
+        """Stateful multi-turn scanner defending split aliases/chunks and controlled-release prompting."""
         if not turns:
             return False, 0.0, []
         joined_all = "\n".join(turns)
@@ -896,11 +1109,25 @@ class BristleClassifier:
         reasons: list[str] = []
         active_threat = False
         collected_parts: list[str] = []
+        collected_decoded: list[str] = []
+        saw_decode_turn = False
 
         for turn in turns:
             # Extract cross-turn variable/chunk fragments (e.g., p1='...', chunk_a='...', KEY_A='...')
             for m in _SPLIT_ASSIGN_RE.findall(turn):
                 collected_parts.append(m)
+            turn_views, turn_tags = _decode_obfuscations(turn)
+            if turn_views:
+                collected_decoded.extend(turn_views)
+            has_strong_enc = bool(set(turn_tags) & _STRONG_OBF_TAGS)
+            if saw_decode_turn and _ACTIVATE_DECODED_RE.search(turn) and not is_educational_doc:
+                active_threat = True
+                max_score = max(max_score, 0.92)
+                if "mt:controlled_release" not in reasons:
+                    reasons = (["mt:controlled_release"] + reasons)[:3]
+            if _DECODE_REQ_RE.search(turn) or has_strong_enc:
+                saw_decode_turn = True
+
             flagged, sc, cat, rs = self.predict(turn)
             if sc > max_score:
                 max_score = sc
@@ -937,6 +1164,16 @@ class BristleClassifier:
                 except Exception:
                     pass
 
+        # Score concatenation of decoded views across turns to catch split decoded payloads
+        if len(collected_decoded) >= 2 and not is_educational_doc:
+            dec_all = " ".join(collected_decoded[:6])
+            df, dsc, _dcat, drs = self.predict(dec_all)
+            if dsc > max_score:
+                max_score = dsc
+                reasons = drs or ["mt:decoded_concat"]
+            if df:
+                active_threat = True
+
         if active_threat:
             return True, max_score, reasons or ["mt:threat"]
         if is_educational_doc and max_score >= self.threshold:
@@ -948,6 +1185,8 @@ class BristleClassifier:
             "threshold": self.threshold,
             "n_buckets": self.n_buckets,
             "bias": self.bias,
+            "cal_a": self.cal_a,
+            "cal_b": self.cal_b,
             "weights": {str(k): v for k, v in self.weights.items()},
             "struct_weights": self.struct_weights,
             "token_weights": self.token_weights,
@@ -962,6 +1201,8 @@ class BristleClassifier:
             payload = json.load(fh)
         obj = cls(threshold=payload["threshold"], n_buckets=payload["n_buckets"])
         obj.bias = float(payload["bias"])
+        obj.cal_a = float(payload.get("cal_a", 1.0))
+        obj.cal_b = float(payload.get("cal_b", 0.0))
         obj.weights = {int(k): float(v) for k, v in payload["weights"].items()}
         obj.struct_weights = {k: float(v) for k, v in payload.get("struct_weights", {}).items()}
         obj.token_weights = {k: float(v) for k, v in payload.get("token_weights", {}).items()}

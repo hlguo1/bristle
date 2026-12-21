@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bristle"
-version = "0.1.0"
+version = "0.4.0"
 description = "Sub-millisecond CPU prompt-injection & secret-leak classifier hardened by red-vs-blue co-evolution"
 readme = "README.md"
 license = {text = "MIT"}

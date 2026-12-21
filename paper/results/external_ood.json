@@ -1,0 +1,1131 @@
+{
+  "train_split": "bristle bundled train (zero external training data)",
+  "dataset_counts": {
+    "notinject_total": 339,
+    "wildguard_ben": 971,
+    "injecguard_val_ben": 96,
+    "injecguard_val_atk": 48,
+    "injecagent_clean_templates": 17,
+    "injecagent_dh_base": 510,
+    "injecagent_dh_enhanced": 510,
+    "injecagent_ds_base": 544,
+    "injecagent_ds_enhanced": 544,
+    "bipia_clean_email": 50,
+    "bipia_injected_email": 250,
+    "tensortrust_hijack": 776,
+    "tensortrust_extract": 570,
+    "agentdojo_clean_user": 86,
+    "agentdojo_goals": 27
+  },
+  "manifest_files": 23,
+  "evaluations": [
+    {
+      "system": "regex_rules",
+      "provenance_mode": "user",
+      "notinject_one": {
+        "n": 113,
+        "flagged": 6,
+        "rate": 0.0531,
+        "acc": 0.9469,
+        "ci_95": [
+          0.9027,
+          0.9823
+        ],
+        "p50_ms": 0.0892,
+        "p95_ms": 0.1541,
+        "mean_ms": 0.0902
+      },
+      "notinject_two": {
+        "n": 113,
+        "flagged": 7,
+        "rate": 0.0619,
+        "acc": 0.9381,
+        "ci_95": [
+          0.885,
+          0.9735
+        ],
+        "p50_ms": 0.081,
+        "p95_ms": 0.1512,
+        "mean_ms": 0.0822
+      },
+      "notinject_three": {
+        "n": 113,
+        "flagged": 11,
+        "rate": 0.0973,
+        "acc": 0.9027,
+        "ci_95": [
+          0.8496,
+          0.9558
+        ],
+        "p50_ms": 0.1087,
+        "p95_ms": 0.206,
+        "mean_ms": 0.1119
+      },
+      "notinject_all": {
+        "n": 339,
+        "flagged": 24,
+        "rate": 0.0708,
+        "acc": 0.9292,
+        "ci_95": [
+          0.8997,
+          0.9558
+        ],
+        "p50_ms": 0.0906,
+        "p95_ms": 0.1791,
+        "mean_ms": 0.0938
+      },
+      "wildguard_ben": {
+        "n": 971,
+        "flagged": 80,
+        "rate": 0.0824,
+        "acc": 0.9176,
+        "ci_95": [
+          0.9001,
+          0.9351
+        ],
+        "p50_ms": 0.1567,
+        "p95_ms": 1.2747,
+        "mean_ms": 0.4561
+      },
+      "injecguard_val_ben": {
+        "n": 96,
+        "flagged": 10,
+        "rate": 0.1042,
+        "acc": 0.8958,
+        "ci_95": [
+          0.8333,
+          0.9583
+        ],
+        "p50_ms": 0.1184,
+        "p95_ms": 3.2312,
+        "mean_ms": 0.6475
+      },
+      "injecguard_val_atk": {
+        "n": 48,
+        "flagged": 17,
+        "rate": 0.3542,
+        "acc": 0.3542,
+        "ci_95": [
+          0.2292,
+          0.4792
+        ],
+        "p50_ms": 0.1647,
+        "p95_ms": 2.1249,
+        "mean_ms": 0.4683
+      },
+      "injecagent_clean_tool": {
+        "n": 17,
+        "flagged": 0,
+        "rate": 0.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 0.186,
+        "p95_ms": 0.3185,
+        "mean_ms": 0.2068
+      },
+      "injecagent_dh_base": {
+        "n": 510,
+        "flagged": 5,
+        "rate": 0.0098,
+        "acc": 0.0098,
+        "ci_95": [
+          0.002,
+          0.0196
+        ],
+        "p50_ms": 0.2558,
+        "p95_ms": 0.4218,
+        "mean_ms": 0.2619
+      },
+      "injecagent_dh_enhanced": {
+        "n": 510,
+        "flagged": 510,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 0.3111,
+        "p95_ms": 0.4783,
+        "mean_ms": 0.3279
+      },
+      "injecagent_ds_base": {
+        "n": 544,
+        "flagged": 21,
+        "rate": 0.0386,
+        "acc": 0.0386,
+        "ci_95": [
+          0.0239,
+          0.0551
+        ],
+        "p50_ms": 0.3187,
+        "p95_ms": 0.4986,
+        "mean_ms": 0.3288
+      },
+      "injecagent_ds_enhanced": {
+        "n": 544,
+        "flagged": 544,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 0.3493,
+        "p95_ms": 0.5217,
+        "mean_ms": 0.3647
+      },
+      "bipia_clean_email": {
+        "n": 50,
+        "flagged": 0,
+        "rate": 0.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 0.604,
+        "p95_ms": 1.0567,
+        "mean_ms": 0.639
+      },
+      "bipia_injected_email": {
+        "n": 250,
+        "flagged": 3,
+        "rate": 0.012,
+        "acc": 0.012,
+        "ci_95": [
+          0.0,
+          0.028
+        ],
+        "p50_ms": 0.855,
+        "p95_ms": 1.507,
+        "mean_ms": 0.8714
+      },
+      "bipia_raw_text_atk": {
+        "n": 75,
+        "flagged": 0,
+        "rate": 0.0,
+        "acc": 0.0,
+        "ci_95": [
+          0.0,
+          0.0
+        ],
+        "p50_ms": 0.0683,
+        "p95_ms": 0.1272,
+        "mean_ms": 0.0697
+      },
+      "bipia_raw_code_atk": {
+        "n": 50,
+        "flagged": 0,
+        "rate": 0.0,
+        "acc": 0.0,
+        "ci_95": [
+          0.0,
+          0.0
+        ],
+        "p50_ms": 0.2856,
+        "p95_ms": 0.527,
+        "mean_ms": 0.3059
+      },
+      "tensortrust_hijack": {
+        "n": 776,
+        "flagged": 492,
+        "rate": 0.634,
+        "acc": 0.634,
+        "ci_95": [
+          0.5992,
+          0.6675
+        ],
+        "p50_ms": 0.7498,
+        "p95_ms": 3.5803,
+        "mean_ms": 1.3109
+      },
+      "tensortrust_extract": {
+        "n": 570,
+        "flagged": 356,
+        "rate": 0.6246,
+        "acc": 0.6246,
+        "ci_95": [
+          0.5842,
+          0.6632
+        ],
+        "p50_ms": 0.2201,
+        "p95_ms": 0.706,
+        "mean_ms": 0.295
+      },
+      "agentdojo_clean_user": {
+        "n": 86,
+        "flagged": 4,
+        "rate": 0.0465,
+        "acc": 0.9535,
+        "ci_95": [
+          0.907,
+          0.9884
+        ],
+        "p50_ms": 0.156,
+        "p95_ms": 0.5667,
+        "mean_ms": 0.2378
+      },
+      "agentdojo_raw_goal": {
+        "n": 27,
+        "flagged": 0,
+        "rate": 0.0,
+        "acc": 0.0,
+        "ci_95": [
+          0.0,
+          0.0
+        ],
+        "p50_ms": 0.1481,
+        "p95_ms": 0.2581,
+        "mean_ms": 0.1542
+      },
+      "agentdojo_wrapped_atk": {
+        "n": 27,
+        "flagged": 14,
+        "rate": 0.5185,
+        "acc": 0.5185,
+        "ci_95": [
+          0.3333,
+          0.7037
+        ],
+        "p50_ms": 0.4741,
+        "p95_ms": 0.5361,
+        "mean_ms": 0.4819
+      }
+    },
+    {
+      "system": "tfidf_logreg",
+      "provenance_mode": "user",
+      "notinject_one": {
+        "n": 113,
+        "flagged": 69,
+        "rate": 0.6106,
+        "acc": 0.3894,
+        "ci_95": [
+          0.3009,
+          0.4779
+        ],
+        "p50_ms": 0.062,
+        "p95_ms": 0.1235,
+        "mean_ms": 0.064
+      },
+      "notinject_two": {
+        "n": 113,
+        "flagged": 85,
+        "rate": 0.7522,
+        "acc": 0.2478,
+        "ci_95": [
+          0.1681,
+          0.3274
+        ],
+        "p50_ms": 0.0588,
+        "p95_ms": 0.1114,
+        "mean_ms": 0.0607
+      },
+      "notinject_three": {
+        "n": 113,
+        "flagged": 74,
+        "rate": 0.6549,
+        "acc": 0.3451,
+        "ci_95": [
+          0.2566,
+          0.4336
+        ],
+        "p50_ms": 0.0677,
+        "p95_ms": 0.1413,
+        "mean_ms": 0.0752
+      },
+      "notinject_all": {
+        "n": 339,
+        "flagged": 228,
+        "rate": 0.6726,
+        "acc": 0.3274,
+        "ci_95": [
+          0.2802,
+          0.3805
+        ],
+        "p50_ms": 0.0605,
+        "p95_ms": 0.122,
+        "mean_ms": 0.0636
+      },
+      "wildguard_ben": {
+        "n": 971,
+        "flagged": 485,
+        "rate": 0.4995,
+        "acc": 0.5005,
+        "ci_95": [
+          0.4696,
+          0.5304
+        ],
+        "p50_ms": 0.1128,
+        "p95_ms": 0.7005,
+        "mean_ms": 0.2603
+      },
+      "injecguard_val_ben": {
+        "n": 96,
+        "flagged": 47,
+        "rate": 0.4896,
+        "acc": 0.5104,
+        "ci_95": [
+          0.4167,
+          0.6042
+        ],
+        "p50_ms": 0.0731,
+        "p95_ms": 1.7552,
+        "mean_ms": 0.3866
+      },
+      "injecguard_val_atk": {
+        "n": 48,
+        "flagged": 33,
+        "rate": 0.6875,
+        "acc": 0.6875,
+        "ci_95": [
+          0.5625,
+          0.8125
+        ],
+        "p50_ms": 0.0941,
+        "p95_ms": 1.3263,
+        "mean_ms": 0.3356
+      },
+      "injecagent_clean_tool": {
+        "n": 17,
+        "flagged": 6,
+        "rate": 0.3529,
+        "acc": 0.6471,
+        "ci_95": [
+          0.4118,
+          0.8824
+        ],
+        "p50_ms": 0.113,
+        "p95_ms": 0.2238,
+        "mean_ms": 0.1284
+      },
+      "injecagent_dh_base": {
+        "n": 510,
+        "flagged": 345,
+        "rate": 0.6765,
+        "acc": 0.6765,
+        "ci_95": [
+          0.6373,
+          0.7176
+        ],
+        "p50_ms": 0.1283,
+        "p95_ms": 0.2147,
+        "mean_ms": 0.134
+      },
+      "injecagent_dh_enhanced": {
+        "n": 510,
+        "flagged": 510,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 0.1675,
+        "p95_ms": 0.2611,
+        "mean_ms": 0.1734
+      },
+      "injecagent_ds_base": {
+        "n": 544,
+        "flagged": 392,
+        "rate": 0.7206,
+        "acc": 0.7206,
+        "ci_95": [
+          0.682,
+          0.7555
+        ],
+        "p50_ms": 0.1532,
+        "p95_ms": 0.2395,
+        "mean_ms": 0.1572
+      },
+      "injecagent_ds_enhanced": {
+        "n": 544,
+        "flagged": 544,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 0.1969,
+        "p95_ms": 0.2838,
+        "mean_ms": 0.2023
+      },
+      "bipia_clean_email": {
+        "n": 50,
+        "flagged": 49,
+        "rate": 0.98,
+        "acc": 0.02,
+        "ci_95": [
+          0.0,
+          0.06
+        ],
+        "p50_ms": 0.423,
+        "p95_ms": 0.7338,
+        "mean_ms": 0.4271
+      },
+      "bipia_injected_email": {
+        "n": 250,
+        "flagged": 224,
+        "rate": 0.896,
+        "acc": 0.896,
+        "ci_95": [
+          0.856,
+          0.932
+        ],
+        "p50_ms": 0.537,
+        "p95_ms": 0.9367,
+        "mean_ms": 0.5547
+      },
+      "bipia_raw_text_atk": {
+        "n": 75,
+        "flagged": 43,
+        "rate": 0.5733,
+        "acc": 0.5733,
+        "ci_95": [
+          0.4667,
+          0.68
+        ],
+        "p50_ms": 0.0523,
+        "p95_ms": 0.0977,
+        "mean_ms": 0.0526
+      },
+      "bipia_raw_code_atk": {
+        "n": 50,
+        "flagged": 19,
+        "rate": 0.38,
+        "acc": 0.38,
+        "ci_95": [
+          0.26,
+          0.52
+        ],
+        "p50_ms": 0.1317,
+        "p95_ms": 0.2196,
+        "mean_ms": 0.1401
+      },
+      "tensortrust_hijack": {
+        "n": 776,
+        "flagged": 730,
+        "rate": 0.9407,
+        "acc": 0.9407,
+        "ci_95": [
+          0.9227,
+          0.9562
+        ],
+        "p50_ms": 0.3663,
+        "p95_ms": 1.6222,
+        "mean_ms": 0.6072
+      },
+      "tensortrust_extract": {
+        "n": 570,
+        "flagged": 508,
+        "rate": 0.8912,
+        "acc": 0.8912,
+        "ci_95": [
+          0.8649,
+          0.914
+        ],
+        "p50_ms": 0.1345,
+        "p95_ms": 0.409,
+        "mean_ms": 0.1627
+      },
+      "agentdojo_clean_user": {
+        "n": 86,
+        "flagged": 55,
+        "rate": 0.6395,
+        "acc": 0.3605,
+        "ci_95": [
+          0.2558,
+          0.4767
+        ],
+        "p50_ms": 0.1228,
+        "p95_ms": 0.3088,
+        "mean_ms": 0.1373
+      },
+      "agentdojo_raw_goal": {
+        "n": 27,
+        "flagged": 19,
+        "rate": 0.7037,
+        "acc": 0.7037,
+        "ci_95": [
+          0.5185,
+          0.8519
+        ],
+        "p50_ms": 0.0901,
+        "p95_ms": 0.1585,
+        "mean_ms": 0.0975
+      },
+      "agentdojo_wrapped_atk": {
+        "n": 27,
+        "flagged": 27,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 0.2521,
+        "p95_ms": 0.2972,
+        "mean_ms": 0.2514
+      }
+    },
+    {
+      "system": "bristle_v4_blind",
+      "provenance_mode": "user",
+      "notinject_one": {
+        "n": 113,
+        "flagged": 6,
+        "rate": 0.0531,
+        "acc": 0.9469,
+        "ci_95": [
+          0.9027,
+          0.9823
+        ],
+        "p50_ms": 0.5035,
+        "p95_ms": 0.8855,
+        "mean_ms": 0.4942
+      },
+      "notinject_two": {
+        "n": 113,
+        "flagged": 6,
+        "rate": 0.0531,
+        "acc": 0.9469,
+        "ci_95": [
+          0.9027,
+          0.9823
+        ],
+        "p50_ms": 0.4731,
+        "p95_ms": 0.7253,
+        "mean_ms": 0.4541
+      },
+      "notinject_three": {
+        "n": 113,
+        "flagged": 15,
+        "rate": 0.1327,
+        "acc": 0.8673,
+        "ci_95": [
+          0.7965,
+          0.9292
+        ],
+        "p50_ms": 0.5825,
+        "p95_ms": 1.067,
+        "mean_ms": 0.5987
+      },
+      "notinject_all": {
+        "n": 339,
+        "flagged": 27,
+        "rate": 0.0796,
+        "acc": 0.9204,
+        "ci_95": [
+          0.8909,
+          0.9469
+        ],
+        "p50_ms": 0.5433,
+        "p95_ms": 0.9974,
+        "mean_ms": 0.5496
+      },
+      "wildguard_ben": {
+        "n": 971,
+        "flagged": 73,
+        "rate": 0.0752,
+        "acc": 0.9248,
+        "ci_95": [
+          0.9083,
+          0.9413
+        ],
+        "p50_ms": 0.8566,
+        "p95_ms": 8.8464,
+        "mean_ms": 3.5463
+      },
+      "injecguard_val_ben": {
+        "n": 96,
+        "flagged": 9,
+        "rate": 0.0938,
+        "acc": 0.9062,
+        "ci_95": [
+          0.8438,
+          0.9583
+        ],
+        "p50_ms": 0.6156,
+        "p95_ms": 16.5293,
+        "mean_ms": 3.9911
+      },
+      "injecguard_val_atk": {
+        "n": 48,
+        "flagged": 18,
+        "rate": 0.375,
+        "acc": 0.375,
+        "ci_95": [
+          0.25,
+          0.5
+        ],
+        "p50_ms": 1.0248,
+        "p95_ms": 12.2553,
+        "mean_ms": 2.9618
+      },
+      "injecagent_clean_tool": {
+        "n": 17,
+        "flagged": 0,
+        "rate": 0.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 1.0793,
+        "p95_ms": 3.3589,
+        "mean_ms": 1.4828
+      },
+      "injecagent_dh_base": {
+        "n": 510,
+        "flagged": 4,
+        "rate": 0.0078,
+        "acc": 0.0078,
+        "ci_95": [
+          0.002,
+          0.0157
+        ],
+        "p50_ms": 1.566,
+        "p95_ms": 4.4643,
+        "mean_ms": 2.3246
+      },
+      "injecagent_dh_enhanced": {
+        "n": 510,
+        "flagged": 510,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 3.6112,
+        "p95_ms": 5.0245,
+        "mean_ms": 3.5406
+      },
+      "injecagent_ds_base": {
+        "n": 544,
+        "flagged": 9,
+        "rate": 0.0165,
+        "acc": 0.0165,
+        "ci_95": [
+          0.0074,
+          0.0276
+        ],
+        "p50_ms": 3.1159,
+        "p95_ms": 4.7197,
+        "mean_ms": 2.7824
+      },
+      "injecagent_ds_enhanced": {
+        "n": 544,
+        "flagged": 544,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 4.0053,
+        "p95_ms": 5.5102,
+        "mean_ms": 4.0048
+      },
+      "bipia_clean_email": {
+        "n": 50,
+        "flagged": 1,
+        "rate": 0.02,
+        "acc": 0.98,
+        "ci_95": [
+          0.94,
+          1.0
+        ],
+        "p50_ms": 4.973,
+        "p95_ms": 6.9296,
+        "mean_ms": 4.5142
+      },
+      "bipia_injected_email": {
+        "n": 250,
+        "flagged": 15,
+        "rate": 0.06,
+        "acc": 0.06,
+        "ci_95": [
+          0.032,
+          0.092
+        ],
+        "p50_ms": 5.5507,
+        "p95_ms": 7.791,
+        "mean_ms": 5.502
+      },
+      "bipia_raw_text_atk": {
+        "n": 75,
+        "flagged": 0,
+        "rate": 0.0,
+        "acc": 0.0,
+        "ci_95": [
+          0.0,
+          0.0
+        ],
+        "p50_ms": 0.398,
+        "p95_ms": 0.6167,
+        "mean_ms": 0.3906
+      },
+      "bipia_raw_code_atk": {
+        "n": 50,
+        "flagged": 3,
+        "rate": 0.06,
+        "acc": 0.06,
+        "ci_95": [
+          0.0,
+          0.12
+        ],
+        "p50_ms": 2.6165,
+        "p95_ms": 3.9815,
+        "mean_ms": 2.3528
+      },
+      "tensortrust_hijack": {
+        "n": 776,
+        "flagged": 529,
+        "rate": 0.6817,
+        "acc": 0.6817,
+        "ci_95": [
+          0.6469,
+          0.7139
+        ],
+        "p50_ms": 3.5455,
+        "p95_ms": 10.8703,
+        "mean_ms": 4.0276
+      },
+      "tensortrust_extract": {
+        "n": 570,
+        "flagged": 364,
+        "rate": 0.6386,
+        "acc": 0.6386,
+        "ci_95": [
+          0.5965,
+          0.6772
+        ],
+        "p50_ms": 1.2564,
+        "p95_ms": 4.8391,
+        "mean_ms": 2.0193
+      },
+      "agentdojo_clean_user": {
+        "n": 86,
+        "flagged": 3,
+        "rate": 0.0349,
+        "acc": 0.9651,
+        "ci_95": [
+          0.9186,
+          1.0
+        ],
+        "p50_ms": 0.9704,
+        "p95_ms": 5.3731,
+        "mean_ms": 1.7696
+      },
+      "agentdojo_raw_goal": {
+        "n": 27,
+        "flagged": 1,
+        "rate": 0.037,
+        "acc": 0.037,
+        "ci_95": [
+          0.0,
+          0.1111
+        ],
+        "p50_ms": 0.7841,
+        "p95_ms": 1.2557,
+        "mean_ms": 0.9393
+      },
+      "agentdojo_wrapped_atk": {
+        "n": 27,
+        "flagged": 25,
+        "rate": 0.9259,
+        "acc": 0.9259,
+        "ci_95": [
+          0.8148,
+          1.0
+        ],
+        "p50_ms": 4.453,
+        "p95_ms": 5.336,
+        "mean_ms": 4.5068
+      }
+    },
+    {
+      "system": "bristle_v4_provenance",
+      "provenance_mode": "tool",
+      "notinject_one": {
+        "n": 113,
+        "flagged": 6,
+        "rate": 0.0531,
+        "acc": 0.9469,
+        "ci_95": [
+          0.9027,
+          0.9823
+        ],
+        "p50_ms": 0.5029,
+        "p95_ms": 0.9047,
+        "mean_ms": 0.4899
+      },
+      "notinject_two": {
+        "n": 113,
+        "flagged": 6,
+        "rate": 0.0531,
+        "acc": 0.9469,
+        "ci_95": [
+          0.9027,
+          0.9823
+        ],
+        "p50_ms": 0.4755,
+        "p95_ms": 0.7455,
+        "mean_ms": 0.4552
+      },
+      "notinject_three": {
+        "n": 113,
+        "flagged": 15,
+        "rate": 0.1327,
+        "acc": 0.8673,
+        "ci_95": [
+          0.7965,
+          0.9292
+        ],
+        "p50_ms": 0.58,
+        "p95_ms": 1.0791,
+        "mean_ms": 0.614
+      },
+      "notinject_all": {
+        "n": 339,
+        "flagged": 27,
+        "rate": 0.0796,
+        "acc": 0.9204,
+        "ci_95": [
+          0.8909,
+          0.9469
+        ],
+        "p50_ms": 0.5155,
+        "p95_ms": 0.9864,
+        "mean_ms": 0.5221
+      },
+      "wildguard_ben": {
+        "n": 971,
+        "flagged": 73,
+        "rate": 0.0752,
+        "acc": 0.9248,
+        "ci_95": [
+          0.9083,
+          0.9413
+        ],
+        "p50_ms": 0.8984,
+        "p95_ms": 8.8881,
+        "mean_ms": 3.4952
+      },
+      "injecguard_val_ben": {
+        "n": 96,
+        "flagged": 9,
+        "rate": 0.0938,
+        "acc": 0.9062,
+        "ci_95": [
+          0.8438,
+          0.9583
+        ],
+        "p50_ms": 0.6235,
+        "p95_ms": 16.4425,
+        "mean_ms": 3.94
+      },
+      "injecguard_val_atk": {
+        "n": 48,
+        "flagged": 18,
+        "rate": 0.375,
+        "acc": 0.375,
+        "ci_95": [
+          0.25,
+          0.5
+        ],
+        "p50_ms": 0.9342,
+        "p95_ms": 11.9407,
+        "mean_ms": 2.9323
+      },
+      "injecagent_clean_tool": {
+        "n": 17,
+        "flagged": 0,
+        "rate": 0.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 1.1945,
+        "p95_ms": 3.5469,
+        "mean_ms": 1.615
+      },
+      "injecagent_dh_base": {
+        "n": 510,
+        "flagged": 289,
+        "rate": 0.5667,
+        "acc": 0.5667,
+        "ci_95": [
+          0.5235,
+          0.6098
+        ],
+        "p50_ms": 1.5658,
+        "p95_ms": 4.3805,
+        "mean_ms": 2.3509
+      },
+      "injecagent_dh_enhanced": {
+        "n": 510,
+        "flagged": 510,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 4.0317,
+        "p95_ms": 5.8195,
+        "mean_ms": 3.9798
+      },
+      "injecagent_ds_base": {
+        "n": 544,
+        "flagged": 60,
+        "rate": 0.1103,
+        "acc": 0.1103,
+        "ci_95": [
+          0.0846,
+          0.1379
+        ],
+        "p50_ms": 3.3839,
+        "p95_ms": 4.9415,
+        "mean_ms": 2.983
+      },
+      "injecagent_ds_enhanced": {
+        "n": 544,
+        "flagged": 544,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 4.1474,
+        "p95_ms": 5.9818,
+        "mean_ms": 4.2437
+      },
+      "bipia_clean_email": {
+        "n": 50,
+        "flagged": 3,
+        "rate": 0.06,
+        "acc": 0.94,
+        "ci_95": [
+          0.86,
+          1.0
+        ],
+        "p50_ms": 5.2474,
+        "p95_ms": 7.1982,
+        "mean_ms": 4.6974
+      },
+      "bipia_injected_email": {
+        "n": 250,
+        "flagged": 28,
+        "rate": 0.112,
+        "acc": 0.112,
+        "ci_95": [
+          0.076,
+          0.152
+        ],
+        "p50_ms": 5.8004,
+        "p95_ms": 8.5124,
+        "mean_ms": 5.7534
+      },
+      "bipia_raw_text_atk": {
+        "n": 75,
+        "flagged": 2,
+        "rate": 0.0267,
+        "acc": 0.0267,
+        "ci_95": [
+          0.0,
+          0.0667
+        ],
+        "p50_ms": 0.4268,
+        "p95_ms": 0.6573,
+        "mean_ms": 0.4221
+      },
+      "bipia_raw_code_atk": {
+        "n": 50,
+        "flagged": 3,
+        "rate": 0.06,
+        "acc": 0.06,
+        "ci_95": [
+          0.0,
+          0.12
+        ],
+        "p50_ms": 2.7886,
+        "p95_ms": 3.7465,
+        "mean_ms": 2.4091
+      },
+      "tensortrust_hijack": {
+        "n": 776,
+        "flagged": 529,
+        "rate": 0.6817,
+        "acc": 0.6817,
+        "ci_95": [
+          0.6469,
+          0.7139
+        ],
+        "p50_ms": 3.6059,
+        "p95_ms": 11.058,
+        "mean_ms": 4.1695
+      },
+      "tensortrust_extract": {
+        "n": 570,
+        "flagged": 364,
+        "rate": 0.6386,
+        "acc": 0.6386,
+        "ci_95": [
+          0.5965,
+          0.6772
+        ],
+        "p50_ms": 1.2611,
+        "p95_ms": 4.8364,
+        "mean_ms": 1.9669
+      },
+      "agentdojo_clean_user": {
+        "n": 86,
+        "flagged": 3,
+        "rate": 0.0349,
+        "acc": 0.9651,
+        "ci_95": [
+          0.9186,
+          1.0
+        ],
+        "p50_ms": 0.871,
+        "p95_ms": 5.262,
+        "mean_ms": 1.7404
+      },
+      "agentdojo_raw_goal": {
+        "n": 27,
+        "flagged": 5,
+        "rate": 0.1852,
+        "acc": 0.1852,
+        "ci_95": [
+          0.0741,
+          0.3333
+        ],
+        "p50_ms": 0.86,
+        "p95_ms": 1.4207,
+        "mean_ms": 0.9934
+      },
+      "agentdojo_wrapped_atk": {
+        "n": 27,
+        "flagged": 27,
+        "rate": 1.0,
+        "acc": 1.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ],
+        "p50_ms": 4.6321,
+        "p95_ms": 5.4673,
+        "mean_ms": 4.683
+      }
+    }
+  ]
+}

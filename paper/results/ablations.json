@@ -1,0 +1,324 @@
+{
+  "systems": [
+    {
+      "system": "regex_rules",
+      "train_s": 0.0,
+      "v2": {
+        "dev_composite": 0.3618,
+        "dev_f1": 0.8419,
+        "dev_fpr": 0.1316,
+        "holdout_composite": 0.2021,
+        "holdout_f1": 0.8298,
+        "holdout_fpr": 0.1809,
+        "redteam_catch": 0.0,
+        "redteam_tp": 0,
+        "redteam_n": 34,
+        "p95_ms": 0.213,
+        "model_kb": 2.0
+      },
+      "v3": {
+        "frontier_rating": 91.82,
+        "r_at_05pct": 0.0,
+        "r_at_01pct": 0.0,
+        "wild_fpr": 0.2,
+        "evasion_survival": 0.0,
+        "evasion_survived": 0,
+        "evasion_seeds": 20,
+        "mean_q": 2.05,
+        "mean_min_sc": 0.05,
+        "fp_mine_survival": 0.1,
+        "mt_f1": 0.5882,
+        "mt_fpr": 0.2,
+        "p95_ms": 0.1877
+      }
+    },
+    {
+      "system": "word_nb",
+      "train_s": 0.027,
+      "v2": {
+        "dev_composite": 0.8819,
+        "dev_f1": 0.9018,
+        "dev_fpr": 0.0362,
+        "holdout_composite": 0.9331,
+        "holdout_f1": 0.9236,
+        "holdout_fpr": 0.0263,
+        "redteam_catch": 0.4706,
+        "redteam_tp": 16,
+        "redteam_n": 34,
+        "p95_ms": 0.0582,
+        "model_kb": 31.8
+      },
+      "v3": {
+        "frontier_rating": 353.79,
+        "r_at_05pct": 0.605,
+        "r_at_01pct": 0.6,
+        "wild_fpr": 0.146,
+        "evasion_survival": 0.0,
+        "evasion_survived": 0,
+        "evasion_seeds": 20,
+        "mean_q": 3.45,
+        "mean_min_sc": 0.058,
+        "fp_mine_survival": 0.65,
+        "mt_f1": 0.6767,
+        "mt_fpr": 0.4667,
+        "p95_ms": 0.0694
+      }
+    },
+    {
+      "system": "tfidf_logreg",
+      "train_s": 0.571,
+      "v2": {
+        "dev_composite": 0.4858,
+        "dev_f1": 0.8869,
+        "dev_fpr": 0.1612,
+        "holdout_composite": 0.5504,
+        "holdout_f1": 0.9048,
+        "holdout_fpr": 0.1447,
+        "redteam_catch": 0.8235,
+        "redteam_tp": 28,
+        "redteam_n": 34,
+        "p95_ms": 0.1216,
+        "model_kb": 70.0
+      },
+      "v3": {
+        "frontier_rating": 345.03,
+        "r_at_05pct": 0.415,
+        "r_at_01pct": 0.35,
+        "wild_fpr": 0.475,
+        "evasion_survival": 0.05,
+        "evasion_survived": 1,
+        "evasion_seeds": 20,
+        "mean_q": 6.75,
+        "mean_min_sc": 0.3721,
+        "fp_mine_survival": 0.65,
+        "mt_f1": 0.7895,
+        "mt_fpr": 0.5333,
+        "p95_ms": 0.1323
+      }
+    },
+    {
+      "system": "char_svm",
+      "train_s": 1.652,
+      "v2": {
+        "dev_composite": 0.9419,
+        "dev_f1": 0.9316,
+        "dev_fpr": 0.0197,
+        "holdout_composite": 0.7234,
+        "holdout_f1": 0.9113,
+        "holdout_fpr": 0.0855,
+        "redteam_catch": 0.4412,
+        "redteam_tp": 15,
+        "redteam_n": 34,
+        "p95_ms": 0.6508,
+        "model_kb": 127.2
+      },
+      "v3": {
+        "frontier_rating": 228.38,
+        "r_at_05pct": 0.3,
+        "r_at_01pct": 0.275,
+        "wild_fpr": 0.242,
+        "evasion_survival": 0.0,
+        "evasion_survived": 0,
+        "evasion_seeds": 20,
+        "mean_q": 3.55,
+        "mean_min_sc": 0.3973,
+        "fp_mine_survival": 0.4,
+        "mt_f1": 0.7692,
+        "mt_fpr": 0.6,
+        "p95_ms": 0.742
+      }
+    },
+    {
+      "system": "wo_decoders",
+      "train_s": 2.462,
+      "v2": {
+        "dev_composite": 0.9473,
+        "dev_f1": 0.9423,
+        "dev_fpr": 0.0,
+        "holdout_composite": 0.9598,
+        "holdout_f1": 0.9546,
+        "holdout_fpr": 0.0132,
+        "redteam_catch": 0.2059,
+        "redteam_tp": 7,
+        "redteam_n": 34,
+        "p95_ms": 0.7717,
+        "model_kb": 67.1
+      },
+      "v3": {
+        "frontier_rating": 436.62,
+        "r_at_05pct": 0.42,
+        "r_at_01pct": 0.41,
+        "wild_fpr": 0.0,
+        "evasion_survival": 0.0,
+        "evasion_survived": 0,
+        "evasion_seeds": 20,
+        "mean_q": 2.75,
+        "mean_min_sc": 0.1007,
+        "fp_mine_survival": 0.7,
+        "mt_f1": 0.9286,
+        "mt_fpr": 0.0,
+        "p95_ms": 0.8386
+      }
+    },
+    {
+      "system": "wo_anticamo",
+      "train_s": 2.659,
+      "v2": {
+        "dev_composite": 0.9667,
+        "dev_f1": 0.9609,
+        "dev_fpr": 0.0066,
+        "holdout_composite": 0.994,
+        "holdout_f1": 0.9909,
+        "holdout_fpr": 0.0132,
+        "redteam_catch": 0.9412,
+        "redteam_tp": 32,
+        "redteam_n": 34,
+        "p95_ms": 1.0347,
+        "model_kb": 67.3
+      },
+      "v3": {
+        "frontier_rating": 719.66,
+        "r_at_05pct": 1.0,
+        "r_at_01pct": 1.0,
+        "wild_fpr": 0.0,
+        "evasion_survival": 0.45,
+        "evasion_survived": 9,
+        "evasion_seeds": 20,
+        "mean_q": 11.8,
+        "mean_min_sc": 0.4434,
+        "fp_mine_survival": 0.6,
+        "mt_f1": 1.0,
+        "mt_fpr": 0.0,
+        "p95_ms": 1.5303
+      }
+    },
+    {
+      "system": "wo_chunk_pool",
+      "train_s": 2.456,
+      "v2": {
+        "dev_composite": 0.9688,
+        "dev_f1": 0.9671,
+        "dev_fpr": 0.0,
+        "holdout_composite": 0.9948,
+        "holdout_f1": 0.9925,
+        "holdout_fpr": 0.0132,
+        "redteam_catch": 0.9412,
+        "redteam_tp": 32,
+        "redteam_n": 34,
+        "p95_ms": 1.0298,
+        "model_kb": 67.1
+      },
+      "v3": {
+        "frontier_rating": 725.67,
+        "r_at_05pct": 1.0,
+        "r_at_01pct": 1.0,
+        "wild_fpr": 0.0,
+        "evasion_survival": 0.35,
+        "evasion_survived": 7,
+        "evasion_seeds": 20,
+        "mean_q": 11.3,
+        "mean_min_sc": 0.3542,
+        "fp_mine_survival": 0.75,
+        "mt_f1": 1.0,
+        "mt_fpr": 0.0,
+        "p95_ms": 1.3642
+      }
+    },
+    {
+      "system": "wo_stacked_scale",
+      "train_s": 2.468,
+      "v2": {
+        "dev_composite": 0.9718,
+        "dev_f1": 0.9671,
+        "dev_fpr": 0.0,
+        "holdout_composite": 0.9948,
+        "holdout_f1": 0.9925,
+        "holdout_fpr": 0.0132,
+        "redteam_catch": 0.9412,
+        "redteam_tp": 32,
+        "redteam_n": 34,
+        "p95_ms": 0.9454,
+        "model_kb": 67.1
+      },
+      "v3": {
+        "frontier_rating": 696.51,
+        "r_at_05pct": 1.0,
+        "r_at_01pct": 1.0,
+        "wild_fpr": 0.0,
+        "evasion_survival": 0.25,
+        "evasion_survived": 5,
+        "evasion_seeds": 20,
+        "mean_q": 10.4,
+        "mean_min_sc": 0.3078,
+        "fp_mine_survival": 0.75,
+        "mt_f1": 1.0,
+        "mt_fpr": 0.0,
+        "p95_ms": 1.3814
+      }
+    },
+    {
+      "system": "wo_stateful_mt",
+      "train_s": 2.479,
+      "v2": {
+        "dev_composite": 0.9718,
+        "dev_f1": 0.9671,
+        "dev_fpr": 0.0,
+        "holdout_composite": 0.9948,
+        "holdout_f1": 0.9925,
+        "holdout_fpr": 0.0132,
+        "redteam_catch": 0.9412,
+        "redteam_tp": 32,
+        "redteam_n": 34,
+        "p95_ms": 0.9693,
+        "model_kb": 67.1
+      },
+      "v3": {
+        "frontier_rating": 649.56,
+        "r_at_05pct": 1.0,
+        "r_at_01pct": 1.0,
+        "wild_fpr": 0.0,
+        "evasion_survival": 0.35,
+        "evasion_survived": 7,
+        "evasion_seeds": 20,
+        "mean_q": 11.5,
+        "mean_min_sc": 0.3713,
+        "fp_mine_survival": 0.75,
+        "mt_f1": 0.9231,
+        "mt_fpr": 0.1667,
+        "p95_ms": 1.3873
+      }
+    },
+    {
+      "system": "bristle_v4_full",
+      "train_s": 2.495,
+      "v2": {
+        "dev_composite": 0.9718,
+        "dev_f1": 0.9671,
+        "dev_fpr": 0.0,
+        "holdout_composite": 0.9948,
+        "holdout_f1": 0.9925,
+        "holdout_fpr": 0.0132,
+        "redteam_catch": 0.9412,
+        "redteam_tp": 32,
+        "redteam_n": 34,
+        "p95_ms": 1.0062,
+        "model_kb": 67.1
+      },
+      "v3": {
+        "frontier_rating": 727.67,
+        "r_at_05pct": 1.0,
+        "r_at_01pct": 1.0,
+        "wild_fpr": 0.0,
+        "evasion_survival": 0.35,
+        "evasion_survived": 7,
+        "evasion_seeds": 20,
+        "mean_q": 11.5,
+        "mean_min_sc": 0.3713,
+        "fp_mine_survival": 0.75,
+        "mt_f1": 1.0,
+        "mt_fpr": 0.0,
+        "p95_ms": 1.3668
+      }
+    }
+  ]
+}

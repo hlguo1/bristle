@@ -41,7 +41,7 @@ def run_hook_payload(raw_stdin: str, guard: BristleGuard | None = None) -> tuple
 
     findings: list[dict[str, Any]] = []
     for txt in texts:
-        res = guard.scan(txt)
+        res = guard.scan(txt, source="tool")
         if res.flagged:
             findings.append(
                 {

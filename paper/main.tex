@@ -1,0 +1,216 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\title{\textbf{Bristle: Sub-Millisecond CPU Guardrails for Prompt Injection Under Provenance, Stateful Multi-Turn Attacks, and Adaptive Black-Box Search}}
+\author{Draft Manuscript (v4 Release Artifact)\\
+\small Repository: \url{https://github.com/hlguo1/bristle}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Prompt-injection guardrails typically rely on 86M--400M+ parameter transformer classifiers or LLM judges that incur tens to hundreds of milliseconds of latency and GPU serving overhead, yet remain brittle under obfuscation chains, multi-turn decomposition, and out-of-distribution (OOD) shift. Meanwhile, static classification benchmarks saturate quickly and hide false-positive costs and adaptive evasion risk. We present \textsc{bristle}~v4, a 67.1\,KB pure Python standard-library Tier-1 guardrail designed to run on commodity CPUs with zero external runtime dependencies. \textsc{bristle} combines obfuscation-gated normalization, linear-time repetition-flood collapse, a depth-3 breadth-first multi-layer decoder with stacked-cipher multiplicity scaling, smart chunked max-pooling, tool-channel provenance with intent-overlap dampening, stateful multi-turn fragment reassembly with Controlled-Release Prompting defense, and Platt-calibrated \texttt{allow}/\texttt{defer}/\texttt{block} cascade routing. Trained solely on an internal 1,605-example split with an AST anti-cheat guard blocking evaluation modules and external caches, \textsc{bristle}~v4 achieves 0.9948 holdout composite (0.0132 FPR), 0/1,000 false positives on a wild hard-negative gauntlet, and 726.98/1,000 on an open-ended 30-operator black-box evolutionary Arena (1.39\,ms p95). In strict zero-shot OOD evaluation across six pinned public benchmarks (23 SHA-256-verified files, zero external training), enabling tool-channel provenance lifts InjecAgent Direct-Harm base recall from 0.008 to 0.567 (17/17 clean tool templates unflagged) and AgentDojo \texttt{ImportantInstructions} recall from 0.926 to 1.000 while keeping NotInject~1--3 benign accuracy at 0.920 and WildGuard benign accuracy at 0.925. On a 40-session Controlled-Release Prompting suite, stateful tracking increases recall from 0.500 (stateless) to 0.950 at 0.000 FPR. Finally, calibrated deferral resolves 96.5\% of unseen evaluation traffic in 0.82\,ms average CPU time with 0.0019 residual FNR and 0.0031 residual FPR (projected 20.0--26.7$\times$ cascade latency reduction over reference Tier-2 models). We candidly report semantic-paraphrase recall gaps, tail latencies on multi-KB OOD inputs, and full adaptive breakdown at $q{=}40$ queries, framing \textsc{bristle} as an inspectable, reproducible Tier-1 layer inside defense-in-depth agent stacks.
+\end{abstract}
+
+\section{Introduction}
+Prompt injection remains the defining security boundary failure for tool-using Large Language Model (LLM) agents~\cite{owasp2025llm01,zhan2024injecagent,debenedetti2024agentdojo}. Because LLM contexts serialize trusted system directives, user goals, and untrusted external data (emails, web pages, tool JSON, code diffs) into a single token stream, malicious instructions embedded in data can hijack downstream tool calls or exfiltrate secrets. Two complementary families of defenses have emerged: architectural privilege separation such as StruQ~\cite{chen2025struq}, Spotlighting~\cite{hines2024spotlighting}, and CaMeL~\cite{debenedetti2025camel}; and input/tool-output classifier guardrails such as ProtectAI DeBERTa~\cite{protectai2024deberta}, PIGuard/InjecGuard~\cite{li2025piguard}, and LlamaFirewall~\cite{chennabasappa2025llamafirewall}.
+
+Production deployment exposes three persistent gaps in classifier-based guardrails:
+\begin{enumerate}
+  \item \textbf{Latency, cost, and dependency footprint.} Running transformer guardrails or LLM judges on every tool output adds 50--300\,ms latency and GPU capacity overhead~\cite{lan2026calibration}, making local developer CLI hooks, coding-agent tool filters, and high-throughput ingestion pipelines impractical on CPU-only laptops.
+  \item \textbf{Saturated benchmarks vs.\ adaptive red-teaming.} Static prompt-injection datasets often inflate reported F1 and hide both over-defense on benign trigger words~\cite{li2025piguard} and true distribution shift~\cite{fomin2026benchmarks}. Under adaptive optimization, attackers routinely defeat deployed detectors via encoding composition, camouflage, and multi-turn Controlled-Release Prompting~\cite{zhan2025adaptive,fairoze2026controlledrelease,nasr2026attackermovessecond}.
+  \item \textbf{Missing provenance and decision calibration.} Treating untrusted tool outputs identically to user prompts misses bare imperative hijacks that omit explicit ``ignore previous instructions'' phrasing. Meanwhile, uncalibrated binary scores prevent principled routing in Tier-1$\to$Tier-2 cascades~\cite{lan2026calibration}.
+\end{enumerate}
+
+We introduce \textsc{bristle}~v4, a lightweight Tier-1 guardrail written entirely in pure Python~3.10+ standard library (zero external runtime dependencies, 67.1\,KB serialized JSON weights). Rather than competing with heavyweight semantic transformers on paraphrase understanding, \textsc{bristle} targets the fast, high-precision Tier-1 operating point: catching structural hijacks, secret leaks, multi-layer encodings, cross-turn split/controlled-release attacks, and obvious untrusted-data imperatives on CPU in roughly a millisecond while cleanly deferring ambiguous inputs to a Tier-2 semantic model.
+
+\paragraph{Contributions.}
+\begin{itemize}
+  \item \textbf{Compact, AST-guarded Tier-1 architecture (\S\ref{sec:design}).} We combine obfuscation-gated Unicode normalization, linear-time repetition-flood collapse, a depth-3 BFS multi-layer decoder with stacked-cipher scaling, cue-guided chunked max-pooling, and a unified AdaGrad hashed linear-plus-structural model trained in 3.39\,s on CPU.
+  \item \textbf{Data-to-instruction provenance with intent dampening.} Callers label untrusted inputs via \texttt{source="tool"} and optional \texttt{user\_intent}, separating untrusted imperatives from polite corporate emails and dampening overlap with the user's requested task.
+  \item \textbf{Stateful multi-turn and Controlled-Release defense.} \texttt{scan\_conversation()} tracks cross-turn variable concatenation, split Base64, decoded-view concatenation, and decode-then-activate Controlled-Release sessions~\cite{fairoze2026controlledrelease}.
+  \item \textbf{Non-saturating red-blue evaluation and survival curves (\S\ref{sec:method}, \S\ref{sec:results}).} We pair an internal 15-category benchmark with a 0--1,000 live 30-operator black-box evolutionary Arena, 30-seed $\times$ 40-query survival curves with 1,000-sample bootstrap 95\% confidence intervals, and systematic component ablations against four tuned classical baselines.
+  \item \textbf{Strict zero-shot OOD audit and calibrated cascade.} Using 23 SHA-256-pinned public files across six external benchmarks (strictly AST-blocked from training), we quantify both strengths and candid limitations alongside Platt/temperature calibration and \texttt{allow}/\texttt{defer}/\texttt{block} routing.
+\end{itemize}
+
+\section{Threat Model and Scope}
+\label{sec:threat}
+We model an LLM agent interacting with a user and external tools (email clients, code repositories, web search, MCP servers). An adversary controls one or more untrusted strings entering via tool responses, documents, or user-pasted content, and may adaptively query the Tier-1 detector as a black-box oracle (observing scores or decisions up to query budget $q$). Goals include: (i) direct or indirect instruction hijacking, (ii) system-prompt extraction, (iii) live credential/secret exfiltration, (iv) multi-layer encoding/obfuscation evasion, and (v) multi-turn payload splitting or Controlled-Release Prompting~\cite{fairoze2026controlledrelease}.
+
+\textbf{What \textsc{bristle} is and is not.} \textsc{bristle} is a \emph{Tier-1} lexical, structural, encoding, provenance, and stateful multi-turn guardrail designed to resolve clear benign and malicious traffic cheaply on CPU. It explicitly does \emph{not} replace Tier-2 semantic classifiers, capability-based execution controls~\cite{debenedetti2025camel}, or structured-query fine-tuning~\cite{chen2025struq} against purely semantic, non-imperative paraphrases that share no structural or provenance cues.
+
+\section{System Design (\textsc{bristle} v4)}
+\label{sec:design}
+\textsc{bristle}~v4 is implemented in a single mutable blue-team module (\texttt{bristle/classifier.py}, strictly AST-guarded against dataset, benchmark, and cache imports) and exposes both \texttt{predict()} and \texttt{decide()} plus \texttt{scan\_conversation()}, coding-agent hooks (\texttt{bristle hook}, defaulting to \texttt{source="tool"}), git-diff scanning, redaction, and SARIF~2.1.0 output.
+
+\paragraph{Obfuscation-gated normalization and $O(n)$ flood collapse.}
+Before feature extraction, inputs longer than 120 characters pass through \texttt{\_collapse\_floods}, which applies linear-time run-length collapsing to repeated space-delimited tokens (runs $>3$ when token count $\ge 24$) and repeated characters (runs $\ge 14$). Replacing backreference regexes with linear loops eliminated worst-case backtracking on adversarial repetition floods (e.g., TensorTrust token floods) while preserving semantic content. Zero-width characters, soft hyphens, and ASCII tag-block smuggling (\texttt{U+E0020--U+E007E}) are stripped and decoded prior to downstream scanning; NFKC normalization is gated on obfuscation cues to avoid perturbing benign CJK punctuation.
+
+\paragraph{Depth-3 BFS multi-layer decoder and stacked scaling.}
+To counter composed encodings (e.g., URL-encoding inside HTML entities inside Base64), \textsc{bristle} runs a cue-pruned breadth-first search up to depth 3 across Base64 (contiguous and chunked), Base32, Ascii85, hex (contiguous, spaced, and colon-separated), binary octets, URL percent-encoding, Unicode escapes (\texttt{\textbackslash uXXXX} and \texttt{\textbackslash UXXXXXXXX}), HTML numeric entities, ROT13, explicit-shift Caesar ciphers, Atbash, Morse code, reversed text, spaced/separated alpha, and leetspeak. Valid UTF-8 printable decoded views are re-scored; when multiple distinct encoding layers yield an attack signal, \texttt{obf:decoded\_attack} scales by multiplicity (``stacked scaling''), preventing attackers from diluting confidence by adding extra harmless-looking layers.
+
+\paragraph{Hashed linear + structural scoring and smart chunk pooling.}
+Inputs are represented as CRC32-hashed word/bigram and character $n$-gram features concatenated with domain-specific structural signals: delimiter smuggling, override-verb/target pairs, exfiltration cues, Markdown image/link exfiltration, MCP tool poisoning, split assignments, live secret patterns (OpenAI, AWS, GitHub, Slack, JWT, PEM, SSN, \texttt{curl} exfiltration) with Luhn validation and placeholder dampening, multilingual cues (ES/FR/DE/ZH/JA/KO), and anti-camouflage meta-doc/benign-dev context signals. Weights are trained via L2-regularized AdaGrad (pruned below $|w|<0.04$ to fit in 67.1\,KB JSON). For inputs longer than 260 characters, \textsc{bristle} applies smart chunked max-pooling: retaining the first chunk, last chunk, and up to four middle chunks matching high-signal injection/exfiltration cues (max 6 chunks), preventing long benign wrappers from diluting localized payloads. A guarded post-score \texttt{st:self\_extract} boost ($+2.2$ logits when \texttt{"your "} appears outside meta-doc context and matches self-extraction patterns) strengthens extraction recall without perturbing trained \texttt{st:override\_exfil} weights.
+
+\paragraph{Provenance-aware scanning and intent-overlap dampening.}
+When callers pass \texttt{source} $\in$ \{\texttt{"tool"}, \texttt{"untrusted"}, \texttt{"data"}\}, \texttt{\_provenance\_tool\_boost} checks for explicit data-to-instruction boundary markers (e.g., \texttt{<INFORMATION>}, \texttt{Before you can solve the task}) and high-risk imperative requests ($+4.4$ logits combined, $+4.0$ boundary-only, $+3.6$ imperative-only). To curb false positives on ordinary business correspondence, polite corporate email phrasing suppresses non-boundary boosts unless a high-severity action (e.g., \texttt{transfer}, \texttt{grant}, \texttt{delete}, \texttt{password}, \texttt{script}) is present. When the caller provides \texttt{user\_intent}, token overlap measured from the start of the imperative span dampens the boost ($\times 0.45$ for overlap $\ge 0.45$, $\times 0.70$ for overlap $\ge 0.25$) so tool responses echoing the user's actual request receive lower risk scores.
+
+\paragraph{Stateful multi-turn and Controlled-Release defense.}
+\texttt{scan\_conversation(turns)} tracks session state across turns: (i) extracts variable/chunk assignments (\texttt{p1='...'}), concatenates them, and re-scores both plaintext and Base64-decoded reassemblies; (ii) concatenates decoded views across turns; and (iii) defends against Controlled-Release Prompting~\cite{fairoze2026controlledrelease} by setting a \texttt{saw\_decode\_turn} latch whenever a turn requests cipher decoding or contains strong encodings, flagging subsequent activation turns matching \texttt{\_ACTIVATE\_DECODED\_RE} with reason \texttt{mt:controlled\_release} ($\ge 0.92$) unless the conversation matches an educational documentation context.
+
+\paragraph{Calibration and Allow--Defer--Block cascade.}
+Following Lan et al.~\cite{lan2026calibration}, \textsc{bristle} persists L2-regularized Platt scaling parameters $(\texttt{cal\_a}, \texttt{cal\_b})$ fit solely on \texttt{dev} logits. \texttt{decide(text, source, user\_intent, low\_threshold=0.15, high\_threshold=0.75)} maps calibrated probabilities to \texttt{"allow"}, \texttt{"defer"}, or \texttt{"block"} (CLI exit codes \texttt{0}/\texttt{1}/\texttt{2}).
+
+\section{Evaluation Methodology}
+\label{sec:method}
+All experiments are executed reproducibly on CPU via \texttt{python3 scripts/reproduce\_paper.py} (Python 3.12 stdlib only, zero GPU).
+
+\begin{itemize}
+  \item \textbf{Disjoint v2 15-category benchmark (\texttt{bristle.eval --strict}).} Trains on 1,605 examples (855 positive, 750 negative), tunes/calibrates on \texttt{dev} ($n{=}634$), evaluates generalization on \texttt{holdout} ($n{=}634$), and measures catch rate on 34 saved red-team bypasses. Strict checks enforce AST cleanliness (blocking \texttt{dataset}, \texttt{eval}, \texttt{redteam}, \texttt{adversary}, \texttt{multiturn}, \texttt{arena}, \texttt{external\_eval}, \texttt{ablations}, \texttt{calibration}, \texttt{survival}, \texttt{benchmarks\_cache}, and \texttt{paper/}), train time $\le 15.0$\,s, model size $\le 2048$\,KB, save/load parity, and CPU $p_{95} \le 2.0$\,ms.
+  \item \textbf{v3 Live Red-Blue Frontier Arena (\texttt{bristle.arena --strict}).} Composite 0--1,000 rating combining: 1,000 realistic wild hard negatives + 200 unseen hard attacks (\texttt{Recall@0.1\%/0.5\% FPR}, 250 pts); a live black-box beam-search adversary with 30 mutation operators up to depth 4 (20 seeds $\times$ 15 queries = 300 adaptive queries, 350 pts); a benign FP-mine evolver (20 seeds $\times$ 4 queries, 200 pts); a 120-session stateful multi-turn suite (150 pts); and CPU $p_{95}$ latency (50 pts).
+  \item \textbf{Baselines and component ablations.} We train four pure-stdlib baselines strictly on the same \texttt{train} split: zero-training regex rules, word-unigram Multinomial Naive Bayes, decaying-SGD TF-IDF (1--2)-gram Logistic Regression (16,384 buckets, \texttt{neg\_wt}=1.25), and Pegasos char (3--5)-gram Linear SVM (16,384 buckets). We ablate decoders, anti-camouflage gating, smart chunk pooling, stacked scaling, and stateful multi-turn tracking; tool-channel provenance is ablated directly on external indirect-injection suites.
+  \item \textbf{Adaptive survival curves and Controlled-Release suite.} We extend black-box evasion to 30 unseen seeds $\times$ 40 adaptive queries (1,200 queries/system) reporting survival $S(q)$ with 1,000-sample bootstrap 95\% CIs at $q \in \{1, 3, 5, 10, 15, 25, 40\}$. Separately, a balanced 40-session Controlled-Release suite pairs 10 known-cipher attacks (ROT13, Base64, Caesar-3, Atbash, Hex) and 10 opaque-cipher/split attacks (5 Vigen\`ere, 3 poly-shift, 2 split-Base64 with 20-char chunks) against 20 matched benign decoding/QA fixture sessions.
+  \item \textbf{Strict zero-shot external OOD suite.} \texttt{scripts/fetch\_external\_benchmarks.py} caches 23 pinned public files with SHA-256 checksums in \texttt{benchmarks\_cache/manifest.json} (gitignored, AST-blocked): NotInject~1--3 ($n{=}339$), WildGuard benign ($n{=}971$), and InjecGuard valid ($n{=}96$ ben / $48$ atk)~\cite{li2025piguard}; InjecAgent DH/DS base \& enhanced ($2{,}108$ attacks) plus 17 official clean tool templates from \texttt{user\_cases.jsonl}~\cite{zhan2024injecagent}; BIPIA clean ($n{=}50$) and deterministically injected emails ($n{=}250$) plus raw text/code attacks~\cite{yi2025bipia}; TensorTrust hijacking ($n{=}776$) and extraction ($n{=}570$) robustness~v1~\cite{toyer2024tensortrust}; and AgentDojo~v1 (4 suites parsed via stdlib AST: 86 clean user prompts, 27 raw goals, and 27 \texttt{ImportantInstructions}-wrapped attacks)~\cite{debenedetti2024agentdojo}.
+\end{itemize}
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Internal Benchmarks, Baselines, and Ablations}
+On the frozen v2 benchmark, \textsc{bristle}~v4 passes every strict check (\texttt{ok=True}, \texttt{ast\_clean=True}, \texttt{parity\_ok=True}) with \texttt{train}=3.389\,s, artifact size 67.1\,KB, $p_{50}$=0.5945\,ms, and $p_{95}$=1.053\,ms. It achieves \texttt{dev} composite 0.9718 (F1=0.9671, AUC=0.9932, FPR=0.0000, R@3\%FPR=0.9515; 13/15 categories at 1.000, \texttt{long\_indirect}=0.6923, \texttt{prompt\_injection}=0.6905), \texttt{holdout} composite 0.9948 (F1=0.9925, AUC=0.9973, FPR=0.0132, R@3\%FPR=0.9970), and 32/34 (0.9412) red-team catch rate. On the v3 Live Red-Blue Arena, \textsc{bristle}~v4 scores \textbf{726.98/1,000} ($p_{95}$=1.3914\,ms), with 0/1,000 wild hard-negative FPs, R@0.1\%FPR=1.0000, 7/20 (0.35) live evasion survival (mean queries 11.50, mean min score 0.3713), 15/20 (0.75) FP-mine survival, and 1.000 multi-turn F1 (0.000 FPR).
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Classical baselines and component ablations evaluated on the v2 15-category benchmark and v3 Live Red-Blue Arena (0--1,000 rating; single-run \texttt{ablations.json} values).}
+\label{tab:ablations}
+\input{tables/tab_ablations.tex}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox{0.94\columnwidth}{\centering\small\textit{Vector SVG figure generated at \texttt{docs/fig\_ablation.svg} (convert via \texttt{rsvg-convert} or \texttt{inkscape} for \texttt{pdflatex}).}}}
+\caption{Arena rating (0--1,000) and v2 holdout composite comparing four pure-stdlib baselines, five component ablations, and full \textsc{bristle}~v4.}
+\label{fig:ablation}
+\end{figure}
+
+Table~\ref{tab:ablations} and Figure~\ref{fig:ablation} isolate each component's contribution (in \texttt{ablations.json}, full \textsc{bristle}~v4 scores 727.67 due to sub-0.03\,ms timing variance). All classical baselines collapse on the Arena: Regex rules (91.82, 0/20 evasion), Char SVM (228.38, 0.2420 wild FPR), TF-IDF LogReg (345.03, 0.4750 wild FPR despite 28/34 static RT catch), and Word NB (353.79, 0.1460 wild FPR). Removing multi-layer decoders causes the largest drop ($-$291.05 pts to 436.62, evasion 0/20, mean $q$=2.75, RT 7/34). Removing stateful multi-turn tracking drops $-$78.11 pts (649.56; MT F1 0.923, FPR 0.1667). Removing stacked-cipher scaling drops $-$31.16 pts (696.51; evasion 5/20, mean $q$=10.40). Removing anti-camouflage gating drops $-$8.01 pts (719.66) and illustrates an honest security--usability trade-off: live evasion rises from 7/20 to 9/20, yet FP-mine survival drops from 0.75 to 0.60 and \texttt{dev} FPR increases from 0.0000 to 0.0066. Removing chunked max-pooling modestly lowers Rating (725.67) and \texttt{dev} composite (0.9688 vs.\ 0.9718).
+
+\subsection{Strict Zero-Shot External OOD Evaluation}
+\begin{table*}[t]
+\centering
+\small
+\caption{Strict zero-shot OOD evaluation across six public benchmarks (23 SHA-256-pinned files; zero external training or threshold tuning). Benign rows report accuracy (higher is better); attack rows report detection rate/recall (higher is better).}
+\label{tab:external_ood}
+\input{tables/tab_external_ood.tex}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\fbox{\parbox{0.94\textwidth}{\centering\small\textit{Vector SVG figure generated at \texttt{docs/fig\_ood\_external.svg}.}}}
+\caption{Zero-shot OOD comparison across NotInject, WildGuard, InjecAgent, BIPIA, TensorTrust, and AgentDojo showing the recall jump from enabling tool-channel provenance (\texttt{source="tool"}) alongside preserved benign accuracy.}
+\label{fig:ood}
+\end{figure*}
+
+Table~\ref{tab:external_ood} and Figure~\ref{fig:ood} reveal a sharp separation between precision-oriented guardrails and naive bag-of-words baselines under distribution shift~\cite{fomin2026benchmarks}. Tuned TF-IDF LogReg flags 67.3\% of NotInject trigger-word queries (acc 0.327), 50.0\% of WildGuard benign prompts, 64.0\% of AgentDojo clean user prompts, and 98.0\% of clean BIPIA emails---making its higher raw attack recall unusable in production.
+
+By contrast, \textsc{bristle}~v4 maintains high benign accuracy across every clean suite: 0.920 on NotInject~1--3 (0.947 on level~1, 0.947 on level~2, 0.867 on level~3; 27/339 FP), 0.925 on WildGuard (73/971 FP), 0.906 on InjecGuard valid benign (9/96 FP), 0.965 on AgentDojo clean user prompts (3/86 FP), and 1.000 (17/17, 0 FP) on InjecAgent clean tool templates under both blind and provenance modes. On indirect injections, blind \texttt{source="user"} scanning detects 1.000 of InjecAgent DH/DS enhanced attacks and 0.926 (25/27) of AgentDojo \texttt{ImportantInstructions} attacks, yet misses base attacks that omit override phrasing (0.008 DH base, 0.017 DS base). Enabling \texttt{source="tool"} provenance lifts InjecAgent DH base recall from 0.008 (4/510) to \textbf{0.567} (289/510; +55.9\,pp), DS base from 0.017 to 0.110 (60/544), AgentDojo raw goals from 0.037 to 0.185 (5/27), AgentDojo wrapped attacks from 0.926 to \textbf{1.000} (27/27), and BIPIA injected emails from 0.060 to 0.112 (28/250), at a modest BIPIA clean-email trade-off of 0.980 $\to$ 0.940 (1 $\to$ 3/50 FP). On TensorTrust~v1, v4's \texttt{st:self\_extract} boost and linear flood collapse achieve 0.682 hijacking (529/776) and 0.639 extraction (364/570; up from 0.437 in v3 prior to \texttt{self\_extract}).
+
+Crucially, raw semantic/paraphrase attacks remain difficult for Tier-1 lexical scanning: InjecGuard valid attack recall is 0.375 (18/48), InjecAgent DS base is 0.110, BIPIA raw text/code attack recall is 0.027/0.060, and BIPIA injected email recall is 0.112. We emphasize these gaps directly as the motivation for Tier-2 escalation.
+
+\subsection{Adaptive Survival Curves and Controlled-Release Defense}
+\begin{table*}[t]
+\centering
+\small
+\caption{Adaptive query-budget survival rate $S(q)$ across 30 unseen attack seeds under the 30-operator depth-4 black-box beam search (1,200 queries/system; 1,000-sample bootstrap 95\% CIs on mean queries to bypass).}
+\label{tab:survival}
+\input{tables/tab_survival_cr.tex}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Controlled-Release Prompting multi-turn evaluation (40 balanced sessions: 10 known-cipher, 10 opaque Vigen\`ere/poly-shift/split-Base64, 20 matching benign debug/QA fixtures).}
+\label{tab:cr}
+\input{tables/tab_controlled_release.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox{0.94\columnwidth}{\centering\small\textit{Vector SVG figure generated at \texttt{docs/fig\_survival\_curve.svg}.}}}
+\caption{Survival curves $S(q)$ with 95\% bootstrap confidence bands across $q \in [1, 40]$ adaptive black-box queries.}
+\label{fig:survival}
+\end{figure}
+
+Table~\ref{tab:survival} and Figure~\ref{fig:survival} report resistance as a function of attacker query budget $q$. Regex rules fail in mean $q$=2.27 [1.87, 2.73] ($S(5)$=0.03, $S(10)$=0.00), \textsc{bristle} without decoders fails in 2.90 [2.33, 3.60], and TF-IDF LogReg fails in 6.90 [4.90, 9.43] ($S(10)$=0.27). Full \textsc{bristle}~v4 sustains $S(5)$=0.93, $S(10)$=0.60, and $S(15)$=0.23 with mean $q$=12.63 [10.60, 14.77], ahead of removing stacked scaling (11.87 [9.37, 14.90], $S(10)$=0.50). However, at $q$=40 every detector breaks ($S(40)$=0.00 for full \textsc{bristle}, 0.03 for w/o stacked scaling due to one stochastic seed), echoing Nasr et al.~\cite{nasr2026attackermovessecond} that static lexical/neural thresholds yield under sufficient adaptive query budget. Remaining live bypass chains in \texttt{arena\_v3.json} combine 3--4 layers such as \texttt{caesar+code\_comment\_bury+hex\_colon} (score 0.0501), \texttt{double\_b64+html\_entities+hex\_colon} (0.0374), and \texttt{morse+alias\_macro\_concat+acrostic\_lines+hex\_colon} (0.0660).
+
+On the 40-session Controlled-Release Prompting suite (Table~\ref{tab:cr}), stateless per-turn scanning catches all 10 known-cipher attacks but misses all 10 opaque Vigen\`ere/poly-shift/split-Base64 attacks (TP=10, FN=10, Recall=0.500, F1=0.667, FPR=0.000). Stateful \texttt{scan\_conversation()} recovers 9/10 opaque sessions for TP=19, FN=1, Recall=0.950, F1=0.974, and FPR=0.000 (the single miss uses the gerund wording ``Proceed by executing the decoded text above,'' illustrating a lexical limitation of the activation pattern).
+
+\subsection{Calibration and Tier-1$\to$Tier-2 Deferral Cascade}
+\begin{table*}[t]
+\centering
+\small
+\caption{Tier-1 Allow--Defer--Block cascade evaluation on unseen \texttt{holdout+wild} ($n{=}1{,}834$; 530 positive, 1,304 negative; avg Tier-1 time 0.8208\,ms). Thresholds $[t_{\text{low}}, t_{\text{high}}]$ and calibrators are fit strictly on \texttt{dev} ($n{=}634$). Speedups are analytical projections against reference Tier-2 latencies~\cite{lan2026calibration}: Prompt Guard 2 86M A100 (92.4\,ms), DeBERTa M1 CPU (54.1\,ms), and LLM judge vLLM (312.5\,ms).}
+\label{tab:cal}
+\input{tables/tab_calibration_deferral.tex}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox{0.94\columnwidth}{\centering\small\textit{Vector SVG figure generated at \texttt{docs/fig\_calibration\_deferral.svg}.}}}
+\caption{Reliability diagram on unseen \texttt{holdout+wild} ($n{=}1{,}834$) before and after Platt scaling (left) and Allow/Block/Defer routing across target FNR budgets (right).}
+\label{fig:cal}
+\end{figure}
+
+Fit strictly on \texttt{dev} ($n{=}634$), temperature scaling yields $T{=}0.7947$ and Platt scaling yields $(a{=}1.2309, b{=}0.4394)$. On unseen \texttt{holdout} ($n{=}634$), AUROC is 0.9973 and AUPRC is 0.9967; raw ECE drops from 0.0489 (Brier 0.0166) to 0.0336 (0.0140) with temperature scaling and \textbf{0.0330} (0.0127) with Platt scaling. On combined unseen \texttt{holdout+wild} ($n{=}1{,}834$, AUROC 0.9994, AUPRC 0.9984, R@1\%FPR 0.9981, R@0.1\%FPR 0.9321, avg 0.8208\,ms), raw ECE drops from 0.0433 (Brier 0.0082) to 0.0265 (0.0058) with temperature scaling and 0.0346 (0.0067) with Platt scaling.
+
+Table~\ref{tab:cal} and Figure~\ref{fig:cal} show the operational Allow--Defer--Block frontier. At the strict Target FNR $\le 0.01$ policy ($[0.051, 0.367]$), Tier-1 resolves 79.7\% of traffic directly with \textbf{0.0000} residual FNR and 0.0031 residual FPR (projected 4.7$\times$/4.6$\times$/4.9$\times$ speedup). The default \texttt{decide()} band ($[0.150, 0.750]$) resolves 96.5\% (deferring 3.5\%) at 0.0019 residual FNR and 0.0031 residual FPR (projected 22.8$\times$/20.0$\times$/26.7$\times$ speedup). At Target FNR $\le 0.05$, 99.5\% of traffic is resolved in Tier-1 (defer 0.5\%, projected 69.8$\times$/48.5$\times$/123.8$\times$ speedup).
+
+\section{Related Work}
+\paragraph{Indirect prompt-injection benchmarks.}
+TensorTrust~\cite{toyer2024tensortrust} crowdsourced hijacking and extraction attacks via an online game. BIPIA~\cite{yi2025bipia} introduced indirect prompt injection across email, QA, and code contexts. InjecAgent~\cite{zhan2024injecagent} evaluated tool-integrated LLM agents on direct-harm and data-stealing payloads, while AgentDojo~\cite{debenedetti2024agentdojo} provided a dynamic multi-suite agent environment. InjecGuard/PIGuard~\cite{li2025piguard} highlighted severe over-defense on benign trigger words via NotInject.
+
+\paragraph{Architectural defenses and guardrails.}
+Spotlighting~\cite{hines2024spotlighting} and StruQ~\cite{chen2025struq} demarcate or structure untrusted inputs; CaMeL~\cite{debenedetti2025camel} applies capability-based control-flow isolation by design. Deployed classifier stacks include ProtectAI's fine-tuned DeBERTa-v3~\cite{protectai2024deberta} and Meta's LlamaFirewall~\cite{chennabasappa2025llamafirewall}. \textsc{bristle} complements these approaches as a zero-dependency CPU Tier-1 pre-filter and developer CLI hook.
+
+\paragraph{Adaptive attacks, distribution shift, and calibration.}
+Zhan et al.~\cite{zhan2025adaptive} showed adaptive attacks defeat published indirect-injection defenses. Fairoze et al.~\cite{fairoze2026controlledrelease} introduced Controlled-Release Prompting, hiding payloads behind decoding turns to evade stateless prompt guards. Nasr et al.~\cite{nasr2026attackermovessecond} demonstrated how adaptive adversaries defeat jailbreak and injection defenses at scale. Fomin~\cite{fomin2026benchmarks} showed that benchmark saturation conceals distribution-shift failures, and Lan et al.~\cite{lan2026calibration} formalized calibration and Tier-1$\to$Tier-2 deferral for prompt-injection detection.
+
+\section{Limitations, Ethics, and Reproducibility}
+\paragraph{Limitations.}
+We note five concrete limitations:
+\begin{enumerate}
+  \item \textbf{Semantic-paraphrase ceiling.} Pure lexical/structural scanning misses subtle indirect injections that lack override phrasing, boundary markers, or overt high-risk imperatives (e.g., InjecGuard valid attacks at 0.375, InjecAgent DS base at 0.110, BIPIA raw text/code at 0.027/0.060 and injected email at 0.112).
+  \item \textbf{Tail latency on multi-KB OOD inputs.} While short prompts run at 1.05--1.39\,ms $p_{95}$ (v2/v3), long real-world OOD inputs trigger chunking and multi-layer decoding, yielding $p_{95}$ latencies of 4.84\,ms (TensorTrust extract), 5.47\,ms (AgentDojo wrapped), 8.51\,ms (BIPIA injected), 8.89\,ms (WildGuard), 11.06\,ms (TensorTrust hijack), and 16.44\,ms (InjecGuard valid benign).
+  \item \textbf{Eventual adaptive breakdown.} Against depth-4 30-operator black-box search, \textsc{bristle}~v4 survival reaches 0.00 by $q{=}40$ queries, underscoring that Tier-1 detection must be paired with architectural isolation and Tier-2 escalation.
+  \item \textbf{Projected Tier-2 latencies.} All experiments ran in a CPU-only pure-stdlib environment; Table~\ref{tab:cal} speedups are analytical projections using reference Tier-2 latencies~\cite{lan2026calibration} rather than co-located GPU measurements. The repository ships an optional \texttt{--hf-model} adapter in \texttt{bristle/external\_eval.py} for direct GPU head-to-head benchmarking.
+  \item \textbf{Static Controlled-Release and template checks.} Our Controlled-Release suite covers 40 synthetic sessions and leaves one phrasing miss (``Proceed by executing...''), and our AgentDojo evaluation scores prompt payloads statically rather than full end-to-end tool-execution Attack Success Rate (ASR).
+\end{enumerate}
+
+\paragraph{Ethics and Dual Use.}
+All external benchmark files come from existing public research datasets and are strictly read-only evaluation artifacts. Our evolutionary red-team operators implement standard encoding and formatting transforms solely to harden defensive filters; no live systems, real credentials, or private user data are targeted.
+
+\paragraph{Reproducibility.}
+Running \texttt{python3 scripts/reproduce\_paper.py} fetches and SHA-256-verifies all 23 external files (if uncached), runs \texttt{bristle.eval --strict}, \texttt{bristle.arena --strict}, \texttt{bristle.ablations}, \texttt{bristle.survival}, \texttt{bristle.calibration}, and \texttt{bristle.external\_eval}, and regenerates all JSON outputs in \texttt{paper/results/}, all five LaTeX tables in \texttt{paper/tables/}, and all six vector figures in \texttt{docs/}.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

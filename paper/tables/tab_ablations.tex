@@ -1,0 +1,17 @@
+\begin{tabular}{lrrrrrrr}
+\toprule
+System & Rating & Wild FPR & Ev. Surv. & Mean $q$ & FP-Mine & MT F1 & v2 HO / p95 \\
+\midrule
+Regex rules (0-train) & 91.82 & 0.2000 & 0/20 & 2.05 & 0.10 & 0.588 & 0.2021 / 0.19\,ms \\
+Word Naive Bayes & 353.79 & 0.1460 & 0/20 & 3.45 & 0.65 & 0.677 & 0.9331 / 0.07\,ms \\
+TF-IDF LogReg (1--2g) & 345.03 & 0.4750 & 1/20 & 6.75 & 0.65 & 0.789 & 0.5504 / 0.13\,ms \\
+Char (3--5)g Linear SVM & 228.38 & 0.2420 & 0/20 & 3.55 & 0.40 & 0.769 & 0.7234 / 0.74\,ms \\
+\midrule
+\textsc{bristle} w/o decoders & 436.62 & 0.0000 & 0/20 & 2.75 & 0.70 & 0.929 & 0.9598 / 0.84\,ms \\
+\textsc{bristle} w/o anti-camo & 719.66 & 0.0000 & 9/20 & 11.80 & 0.60 & 1.000 & 0.9940 / 1.53\,ms \\
+\textsc{bristle} w/o chunk pool & 725.67 & 0.0000 & 7/20 & 11.30 & 0.75 & 1.000 & 0.9948 / 1.36\,ms \\
+\textsc{bristle} w/o stacked scale & 696.51 & 0.0000 & 5/20 & 10.40 & 0.75 & 1.000 & 0.9948 / 1.38\,ms \\
+\textsc{bristle} w/o stateful MT & 649.56 & 0.0000 & 7/20 & 11.50 & 0.75 & 0.923 & 0.9948 / 1.39\,ms \\
+\textbf{\textsc{bristle} v4 (full)} & 727.67 & 0.0000 & 7/20 & 11.50 & 0.75 & 1.000 & 0.9948 / 1.37\,ms \\
+\bottomrule
+\end{tabular}
