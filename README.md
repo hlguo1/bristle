@@ -75,5 +75,9 @@ See `LEADERBOARD.md`, `arena_results.tsv`, and `results.tsv` for all rounds incl
 - `bristle/eval.py` & `bristle/dataset.py` — frozen v2 15-category benchmark & AST guard
 - `bristle/redact.py`, `bristle/hooks.py`, `bristle/cli.py`, `bristle/chart.py`
 
+## Author
+
+Created by [Haolin Guo](https://hlguo1.github.io/) ([Google Scholar](https://scholar.google.com/citations?user=U6IoAjQAAAAJ&hl=en) · [ORCID](https://orcid.org/0000-0001-5704-3616)).
+
 ## License
 MIT
